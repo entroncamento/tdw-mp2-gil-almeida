@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { readExploreFilters, readLibraryFilters, updateParams } from "../utils/urlFilters";
+import { albumReturnPath, catalogueReturnPath, libraryReturnPath } from "../types/navigation";
+
+describe("URL filters", () => {
+  it("uses defaults when no parameters are provided", () => {
+    expect(readExploreFilters(new URLSearchParams())).toEqual({ query: "", sort: "recent", page: 1 });
+  });
+  it("restores a shared search URL", () => {
+    expect(readExploreFilters(new URLSearchParams("q=Title+Fight&sort=artist&page=2")))
+      .toEqual({ query: "Title Fight", sort: "artist", page: 2 });
+  });
+  it.each(["-5", "0", "1.5", "abc", "9007199254740992"])("rejects invalid page %s", (page) => {
+    expect(readExploreFilters(new URLSearchParams({ page, sort: "invalid" })))
+      .toEqual({ query: "", sort: "recent", page: 1 });
+  });
+  it("reads a recommendation filter", () => {
+    expect(readLibraryFilters(new URLSearchParams("view=to-listen&source=friend&sort=oldest")))
+      .toEqual({ activeView: "To Listen", source: "friend", sortOrder: "oldest" });
+  });
+  it("ignores recommendation filters outside the queue", () => {
+    expect(readLibraryFilters(new URLSearchParams("view=collection&source=friend&sort=invalid")))
+      .toEqual({ activeView: "Collection", source: "all", sortOrder: "newest" });
+  });
+  it("updates a copy and preserves unrelated parameters", () => {
+    const original = new URLSearchParams("q=radiohead&page=2&sort=artist");
+    const updated = updateParams(original, { q: "deftones", page: null });
+    expect(updated.toString()).toBe("q=deftones&sort=artist");
+    expect(original.toString()).toBe("q=radiohead&page=2&sort=artist");
+  });
+});
+
+describe("Album return location", () => {
+  it("preserves catalogue and library filters", () => {
+    expect(catalogueReturnPath("?q=radiohead&page=2")).toBe("/?q=radiohead&page=2");
+    expect(libraryReturnPath("?view=collection")).toBe("/library?view=collection");
+  });
+  it.each(["https://example.com", "//example.com", "/unknown", "/library#fragment"])("rejects %s", (returnTo) => {
+    expect(albumReturnPath({ returnTo })).toBe("/");
+  });
+});

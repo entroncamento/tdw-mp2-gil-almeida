@@ -1,8 +1,9 @@
 import type { Album, AlbumDetails } from "../../../types/album";
+import { isMusicBrainzId } from "../../../utils/musicbrainzId";
+export { isMusicBrainzId } from "../../../utils/musicbrainzId";
 
 export const MAX_CATALOGUE_PAGES = 1000;
 export const MUSICBRAINZ_PAGE_SIZE = 10;
-export const isMusicBrainzId = (id: string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
 
 export class CatalogueError extends Error {
   constructor(message: string, public readonly status?: number) { super(message); }

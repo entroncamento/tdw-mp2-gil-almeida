@@ -82,6 +82,14 @@ export function AboutPage() {
               <dt>Principle</dt>
               <dd>Music first, interface second</dd>
             </div>
+            <div>
+              <dt>Catalogue</dt>
+              <dd><a href="https://musicbrainz.org/">MusicBrainz</a></dd>
+            </div>
+            <div>
+              <dt>Artwork</dt>
+              <dd><a href="https://coverartarchive.org/">Cover Art Archive</a></dd>
+            </div>
           </dl>
         </section>
       </article>

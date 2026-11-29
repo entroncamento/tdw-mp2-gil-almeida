@@ -1,7 +1,40 @@
+import { useState } from "react";
+import { getCoverArtUrl, type CoverArtSize } from "../services/coverArt";
 import { MissingArtwork } from "../../../components/content-states";
 import type { Album } from "../../../types/album";
 
-export function AlbumArtwork({ album }: { album: Album }) {
+type AlbumArtworkProps = {
+  album: Album;
+  size?: CoverArtSize;
+  priority?: boolean;
+};
+
+function RemoteArtwork({ album, src, priority }: { album: Album; src: string; priority: boolean }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <MissingArtwork albumTitle={album.title} catalogue={album.catalogue} />;
+  }
+
+  return (
+    <div className="artwork artwork-remote">
+      <img
+        src={src}
+        alt={`Cover of ${album.title} by ${album.artist}`}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
+export function AlbumArtwork({ album, size = 250, priority = false }: AlbumArtworkProps) {
+  const src = getCoverArtUrl(album.id, size);
+  if (src) {
+    return <RemoteArtwork key={src} album={album} src={src} priority={priority} />;
+  }
+
   if (!album.artwork) {
     return <MissingArtwork albumTitle={album.title} catalogue={album.catalogue} />;
   }

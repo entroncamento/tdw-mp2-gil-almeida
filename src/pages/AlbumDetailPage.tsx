@@ -44,7 +44,7 @@ export function AlbumDetailPage({
 
         <article className="detail-layout">
           <div className="detail-artwork">
-            <AlbumArtwork album={album} />
+            <AlbumArtwork album={album} size={500} priority />
           </div>
           <div className="detail-content">
             <header className="detail-header">

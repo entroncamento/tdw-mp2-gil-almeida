@@ -10,9 +10,11 @@
     "preview": "vite preview",
     "format": "oxfmt",
     "typecheck": "tsc --noEmit",
-    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm typecheck && pnpm test && pnpm test:server && pnpm build",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "start": "node server/index.mjs",
+    "test:server": "node --test server/production.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

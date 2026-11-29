@@ -1,0 +1,30 @@
+import { albums, type Album, type AlbumDetails } from "../../../data/albums";
+import { AlbumCard } from "../../catalogue/components/AlbumCard";
+
+export function RelatedReleases({
+  details,
+  onOpen,
+}: {
+  details: AlbumDetails;
+  onOpen: (album: Album) => void;
+}) {
+  const relatedAlbums = details.relatedAlbumIds
+    .map((id) => albums.find((album) => album.id === id))
+    .filter((album): album is Album => Boolean(album));
+
+  if (!relatedAlbums.length) return null;
+
+  return (
+    <section className="related-section" aria-labelledby="related-heading">
+      <div className="detail-section-heading">
+        <h2 id="related-heading">Related releases</h2>
+        <span>From the archive</span>
+      </div>
+      <div className="related-grid">
+        {relatedAlbums.map((album) => (
+          <AlbumCard album={album} onOpen={onOpen} key={album.id} />
+        ))}
+      </div>
+    </section>
+  );
+}

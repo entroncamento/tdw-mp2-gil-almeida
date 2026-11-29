@@ -596,7 +596,8 @@ h1 {
   white-space: nowrap;
 }
 
-.album-info time {
+.album-info time,
+.album-info .album-year-unknown {
   position: absolute;
   top: 12px;
   right: 0;
@@ -1035,7 +1036,8 @@ h1 {
 }
 
 .track-number,
-.tracklist time {
+.tracklist time,
+.track-duration {
   color: #77756f;
   font-family: var(--mono);
   font-size: 9px;
@@ -1049,7 +1051,7 @@ h1 {
   white-space: nowrap;
 }
 
-.tracklist time.unavailable {
+.track-duration.unavailable {
   color: #55544f;
 }
 
@@ -1695,3 +1697,13 @@ h1 {
 .profile-link:hover {
   color: var(--muted);
 }
+
+/* Edition-specific data uses the existing editorial controls. */
+.edition-picker { display: grid; gap: 8px; margin-top: 16px; }
+.edition-picker > span { color: var(--muted); font-size: 11px; }
+.edition-picker select { width: 100%; min-width: 0; padding: 9px; color: var(--text); background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
+.edition-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-family: var(--mono); font-size: 10px; }
+.edition-pagination button { border: 1px solid var(--border); padding: 6px 10px; color: var(--text); }
+.edition-pagination button:disabled { opacity: .45; cursor: default; }
+.edition-metadata { margin-top: 18px; }
+.edition-metadata dd { overflow-wrap: anywhere; }

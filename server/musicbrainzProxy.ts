@@ -23,9 +23,11 @@ export function musicbrainzProxy(): Plugin {
     if (!incoming.pathname.startsWith(`${prefix}/`)) return next();
     if (req.method !== "GET") return json(res, 405, { error: "Method not allowed" });
     const path = incoming.pathname.slice(prefix.length);
-    const id = path.startsWith("/release-group/") ? path.slice(15) : "";
+    const groupLookup = path.startsWith("/release-group/") && uuid.test(path.slice(15));
+    const releaseLookup = path.startsWith("/release/") && uuid.test(path.slice(9));
+    const browse = path === "/release";
     const search = path === "/release-group";
-    if (!search && !uuid.test(id)) return json(res, 404, { error: "Unknown endpoint" });
+    if (!search && !groupLookup && !releaseLookup && !browse) return json(res, 404, { error: "Unknown endpoint" });
     const upstream = new URL(`https://musicbrainz.org/ws/2${path}`);
     upstream.searchParams.set("fmt", "json");
     if (search) {
@@ -37,6 +39,18 @@ export function musicbrainzProxy(): Plugin {
       upstream.searchParams.set("query", query);
       upstream.searchParams.set("limit", "10");
       upstream.searchParams.set("offset", String(offset));
+    } else if (browse) {
+      const group = incoming.searchParams.get("release-group") ?? "";
+      const offset = Number(incoming.searchParams.get("offset") ?? "0");
+      if (!uuid.test(group) || !Number.isSafeInteger(offset) || offset < 0 || offset > 10000) {
+        return json(res, 400, { error: "Invalid release browse parameters" });
+      }
+      upstream.searchParams.set("release-group", group);
+      upstream.searchParams.set("offset", String(offset));
+      upstream.searchParams.set("limit", "25");
+      upstream.searchParams.set("inc", "media");
+    } else if (releaseLookup) {
+      upstream.searchParams.set("inc", "recordings+labels");
     } else {
       upstream.searchParams.set("inc", "artist-credits+genres");
     }

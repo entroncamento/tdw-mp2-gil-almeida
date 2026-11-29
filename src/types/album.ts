@@ -25,6 +25,8 @@ export type Track = {
   number: number;
   title: string;
   duration?: string;
+  durationMs?: number;
+  positionLabel?: string;
 };
 
 export type AlbumDetails = {
@@ -32,4 +34,27 @@ export type AlbumDetails = {
   genres: string[];
   tracks?: Track[];
   relatedAlbumIds: AlbumId[];
+};
+
+export type ReleaseSummary = {
+  id: string;
+  title: string;
+  date: string;
+  country: string;
+  status: string;
+  formats: string[];
+  disambiguation: string;
+};
+
+export type ReleaseMedium = {
+  position: number;
+  title: string;
+  format: string;
+  tracks: Track[];
+};
+
+export type ReleaseDetail = ReleaseSummary & {
+  media: ReleaseMedium[];
+  labels: string[];
+  catalogueNumbers: string[];
 };

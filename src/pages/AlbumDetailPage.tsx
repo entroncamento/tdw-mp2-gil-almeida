@@ -5,6 +5,7 @@ import type { Album, AlbumDetails } from "../types/album";
 import { isLibraryReturnPath, type AlbumReturnPath } from "../types/navigation";
 import { AlbumArtwork } from "../features/catalogue/components/AlbumArtwork";
 import { MetadataList } from "../features/albums/components/MetadataList";
+import { AlbumEditions } from "../features/albums/components/AlbumEditions";
 import { Tracklist } from "../features/albums/components/Tracklist";
 import { RelatedReleases } from "../features/albums/components/RelatedReleases";
 
@@ -63,7 +64,7 @@ export function AlbumDetailPage({
               <span aria-hidden="true">{queued ? "Added" : "+"}</span>
             </button>}
             {remoteDetails && <p className="intro-copy">Personal library integration is not available for live albums yet.</p>}
-            {remoteDetails ? <section className="tracklist-section"><div className="detail-section-heading"><h2>Tracklist</h2></div><p className="tracklist-unavailable">Edition-specific tracklists are not loaded in this version.</p></section> : <Tracklist details={details} />}
+            {remoteDetails ? <AlbumEditions groupId={String(album.id)} /> : <Tracklist details={details} />}
           </div>
         </article>
 

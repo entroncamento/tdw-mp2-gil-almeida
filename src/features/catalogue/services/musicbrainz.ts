@@ -1,4 +1,4 @@
-import type { Album, AlbumDetails } from "../../../types/album";
+import type { Album, AlbumDetails, ReleaseSummary, ReleaseDetail, Track } from "../../../types/album";
 import { isMusicBrainzId } from "../../../utils/musicbrainzId";
 export { isMusicBrainzId } from "../../../utils/musicbrainzId";
 
@@ -72,4 +72,76 @@ export async function searchAlbums(query: string, page: number, signal?: AbortSi
 export async function getAlbum(id: string, signal?: AbortSignal) {
   if (!isMusicBrainzId(id)) throw new CatalogueError("Invalid album identifier", 404);
   return adaptReleaseGroup(await request(`/release-group/${id}`, new URLSearchParams(), signal));
+}
+
+export const RELEASE_PAGE_SIZE = 25;
+export const MAX_RELEASE_OFFSET = 10000;
+const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
+
+export function adaptRelease(value: unknown): ReleaseSummary {
+  const row = object(value);
+  const id = text(row.id);
+  const title = text(row.title);
+  if (!isMusicBrainzId(id) || !title) throw new CatalogueError("Invalid edition response");
+  return {
+    id, title, date: text(row.date), country: text(row.country), status: text(row.status),
+    disambiguation: text(row.disambiguation),
+    formats: [...new Set(array(row.media).map((item) => text(object(item).format)).filter(Boolean))],
+  };
+}
+
+export function adaptReleasePage(value: unknown) {
+  const row = object(value);
+  const total = row["release-count"];
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0 || !Array.isArray(row.releases)) {
+    throw new CatalogueError("Invalid edition list response");
+  }
+  return { total, items: row.releases.map(adaptRelease) };
+}
+
+function formatDuration(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+export function adaptReleaseDetail(value: unknown): ReleaseDetail {
+  const row = object(value);
+  const media = array(row.media).map((item, index) => {
+    const medium = object(item);
+    const tracks: Track[] = array(medium.tracks).map((item, trackIndex) => {
+      const track = object(item);
+      const recording = track.recording ? object(track.recording) : {};
+      const length = track.length ?? recording.length;
+      const durationMs = typeof length === "number" && Number.isFinite(length) && length >= 0 ? length : undefined;
+      return {
+        number: typeof track.position === "number" && track.position > 0 ? track.position : trackIndex + 1,
+        positionLabel: text(track.number) || undefined,
+        title: text(track.title) || text(recording.title) || "Unknown track",
+        durationMs,
+        duration: durationMs === undefined ? undefined : formatDuration(durationMs),
+      };
+    });
+    return {
+      position: typeof medium.position === "number" ? medium.position : index + 1,
+      title: text(medium.title), format: text(medium.format), tracks,
+    };
+  });
+  const labelInfo = array(row["label-info"]).map(object);
+  return {
+    ...adaptRelease(row), media,
+    labels: [...new Set(labelInfo.map((entry) => entry.label ? text(object(entry.label).name) : "").filter(Boolean))],
+    catalogueNumbers: [...new Set(labelInfo.map((entry) => text(entry["catalog-number"])).filter(Boolean))],
+  };
+}
+
+export async function getReleases(groupId: string, offset: number, signal?: AbortSignal) {
+  if (!isMusicBrainzId(groupId) || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX_RELEASE_OFFSET) {
+    throw new CatalogueError("Invalid edition browse parameters");
+  }
+  return adaptReleasePage(await request("/release", new URLSearchParams({ "release-group": groupId, offset: String(offset) }), signal));
+}
+
+export async function getRelease(id: string, signal?: AbortSignal) {
+  if (!isMusicBrainzId(id)) throw new CatalogueError("Invalid edition identifier", 404);
+  return adaptReleaseDetail(await request(`/release/${id}`, new URLSearchParams(), signal));
 }

@@ -81,7 +81,7 @@ export function ExplorePage() {
           <p id="results-heading">
             {loading ? "Loading catalogue…" : result.isError ? "Catalogue unavailable" : <>
               <strong>{first ? `${first}–${last}` : "0"}</strong> of{" "}
-              <span>{total} {total === 1 ? "album" : "albums"}</span>
+              <span>{total.toLocaleString("en-GB")} {total === 1 ? "album" : "albums"}</span>
               {total > MAX_CATALOGUE_PAGES * MUSICBRAINZ_PAGE_SIZE && <span> · First 10,000 browsable</span>}
             </>}
           </p>

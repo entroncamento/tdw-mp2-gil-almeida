@@ -22,7 +22,7 @@ export function AlbumCard({ album, returnTo }: { album: Album; returnTo?: AlbumR
           </Link>
         </h2>
         <p>{album.artist}</p>
-        {album.year !== null ? <time dateTime={`${album.year}`}>{album.year}</time> : <span>Year unknown</span>}
+        {album.year !== null ? <time dateTime={`${album.year}`}>{album.year}</time> : <span className="album-year-unknown" title="Year unknown" aria-label="Year unknown">—</span>}
       </div>
     </article>
   );

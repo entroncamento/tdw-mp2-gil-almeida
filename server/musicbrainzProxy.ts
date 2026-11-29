@@ -10,6 +10,9 @@ export function createMusicbrainzMiddleware() {
   let tail = Promise.resolve();
   let lastStart = 0;
   let pending = 0;
+  let cooldownUntil = 0;
+  const maxRetryWait = 5000;
+  const defaultRetryWait = 2000;
   const cache = new Map<string, { expiresAt: number; body: unknown }>();
   const ttl = 5 * 60 * 1000;
   const maxCacheEntries = 100;
@@ -21,10 +24,25 @@ export function createMusicbrainzMiddleware() {
     return entry;
   }
 
+  function retryDelay(response: Response) {
+    const value = response.headers.get("Retry-After")?.trim();
+    if (!value) return defaultRetryWait;
+    if (/^\d+$/.test(value)) return Math.max(defaultRetryWait, Number(value) * 1000);
+    const date = Date.parse(value);
+    return Number.isFinite(date) ? Math.max(defaultRetryWait, date - Date.now()) : defaultRetryWait;
+  }
+
+  function unavailable(res: ServerResponse, status = 503) {
+    if (res.destroyed || res.writableEnded) return;
+    res.setHeader("Retry-After", String(Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000))));
+    json(res, status, { error: "MusicBrainz is temporarily unavailable. Please try again shortly." });
+  }
+
   function json(res: ServerResponse, status: number, body: unknown) {
     if (res.destroyed || res.writableEnded) return;
     res.statusCode = status;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
+    if (status >= 400) res.setHeader("Cache-Control", "no-store");
     res.end(JSON.stringify(body));
   }
 
@@ -69,6 +87,7 @@ export function createMusicbrainzMiddleware() {
     const key = upstream.toString();
     const cached = readCache(key);
     if (cached) return json(res, 200, cached.body);
+    if (cooldownUntil - Date.now() > maxRetryWait) return unavailable(res);
     if (pending >= 20) return json(res, 429, { error: "Local request queue is full" });
     pending++;
     tail = tail.then(async () => {
@@ -76,13 +95,29 @@ export function createMusicbrainzMiddleware() {
         if (res.destroyed) return;
         const cached = readCache(key);
         if (cached) return json(res, 200, cached.body);
-        await pause(Math.max(0, lastStart + 1100 - Date.now()));
-        if (res.destroyed) return;
-        lastStart = Date.now();
-        const response = await fetch(upstream, {
-          headers: { "User-Agent": `Rotation/0.1.0 (${contact})`, Accept: "application/json" },
-          signal: AbortSignal.timeout(15000),
-        });
+        async function fetchUpstream() {
+          await pause(Math.max(0, lastStart + 1100 - Date.now(), cooldownUntil - Date.now()));
+          if (res.destroyed) return undefined;
+          lastStart = Date.now();
+          return fetch(upstream, {
+            headers: { "User-Agent": `Rotation/0.1.0 (${contact})`, Accept: "application/json" },
+            signal: AbortSignal.timeout(15000),
+          });
+        }
+        if (cooldownUntil - Date.now() > maxRetryWait) return unavailable(res);
+        let response = await fetchUpstream();
+        if (!response) return;
+        // Retry only once, inside the shared rate-limited queue.
+        for (let attempt = 0; response.status === 503 || response.status === 429; attempt++) {
+          const status = response.status;
+          const delay = retryDelay(response);
+          cooldownUntil = Math.max(cooldownUntil, Date.now() + delay);
+          console.warn(JSON.stringify({ event: "musicbrainz_unavailable", status, attempt: attempt + 1, retryDelayMs: delay, endpoint: path.split("/")[1] }));
+          await response.body?.cancel().catch(() => undefined);
+          if (attempt === 1 || delay > maxRetryWait) return unavailable(res, status);
+          response = await fetchUpstream();
+          if (!response) return;
+        }
         if (!response.ok) return json(res, response.status, { error: `MusicBrainz HTTP ${response.status}` });
         const body: unknown = await response.json();
         if (cache.size >= maxCacheEntries) {

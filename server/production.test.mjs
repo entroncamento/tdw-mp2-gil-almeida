@@ -15,8 +15,16 @@ test("production HTTP server with simulated MusicBrainz", async (t) => {
   const originalContact = process.env.ROTATION_CONTACT;
   process.env.ROTATION_CONTACT = "rotation@example.test";
   let upstreamCalls = 0;
+  let recovered = false;
   globalThis.fetch = async (url, options) => {
     upstreamCalls++;
+    const query = new URL(url).searchParams.get("query");
+    if (query === "temporary" && !recovered) {
+      recovered = true;
+      return Response.json({}, { status: 503, headers: { "Retry-After": "0" } });
+    }
+    if (query === "bad") return Response.json({}, { status: 400 });
+    if (query === "long-cooldown") return Response.json({}, { status: 503, headers: { "Retry-After": "60" } });
     assert.equal(new URL(url).hostname, "musicbrainz.org");
     assert.match(options.headers["User-Agent"], /Rotation.*rotation@example.test/);
     return Response.json({ count: 0, "release-groups": [] });
@@ -76,5 +84,30 @@ test("production HTTP server with simulated MusicBrainz", async (t) => {
     assert.equal(upstreamCalls, 1);
     assert.equal((await originalFetch(url)).status, 200);
     assert.equal(upstreamCalls, 1);
+  });
+  await t.test("retries a transient 503 once, then caches the success", async () => {
+    const before = upstreamCalls;
+    const start = Date.now();
+    const url = `${base}/api/musicbrainz/release-group?query=temporary`;
+    assert.equal((await originalFetch(url)).status, 200);
+    assert.equal(upstreamCalls - before, 2);
+    assert.ok(Date.now() - start >= 2000);
+    assert.equal((await originalFetch(url)).status, 200);
+    assert.equal(upstreamCalls - before, 2);
+  });
+  await t.test("does not retry a permanent 400", async () => {
+    const before = upstreamCalls;
+    assert.equal((await originalFetch(`${base}/api/musicbrainz/release-group?query=bad`)).status, 400);
+    assert.equal(upstreamCalls - before, 1);
+  });
+  await t.test("honors a long Retry-After and prevents new upstream requests", async () => {
+    const before = upstreamCalls;
+    const response = await originalFetch(`${base}/api/musicbrainz/release-group?query=long-cooldown`);
+    assert.equal(response.status, 503);
+    assert.ok(Number(response.headers.get("retry-after")) >= 55);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(upstreamCalls - before, 1);
+    assert.equal((await originalFetch(`${base}/api/musicbrainz/release-group?query=another`)).status, 503);
+    assert.equal(upstreamCalls - before, 1);
   });
 });

@@ -48,7 +48,7 @@ export function LibraryPage() {
         <p className="eyebrow">PERSONAL ARCHIVE / LIBRARY</p>
         <h1 id="library-title">Your library</h1>
         <p className="intro-copy">
-          Records saved for later, listening history and physical releases in one place.
+          Demo library with sample records. Live album persistence is not implemented yet.
         </p>
         <div className="library-tabs" role="group" aria-label="Library views">
           {libraryViews.map((view) => {

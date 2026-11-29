@@ -6,11 +6,10 @@ export function SearchField({ value, onChange }: { value: string; onChange: (val
         <input
           id="album-search"
           type="search"
-          placeholder="Album, artist, label…"
+          placeholder="Album or artist…"
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
-        <kbd>/</kbd>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 export const exploreSortOptions = [
-  { value: "recent", label: "Archive order" },
-  { value: "release-year", label: "Release year" },
-  { value: "artist", label: "Artist A–Z" },
+  { value: "recent", label: "MusicBrainz order" },
+  { value: "release-year", label: "Release year (this page)" },
+  { value: "artist", label: "Artist A–Z (this page)" },
 ] as const;
 
 export type ExploreSort = (typeof exploreSortOptions)[number]["value"];

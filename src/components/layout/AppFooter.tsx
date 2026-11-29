@@ -3,7 +3,7 @@ export function AppFooter() {
     <footer className="site-footer">
       <div className="shell footer-inner">
         <p>Rotation — a personal music archive</p>
-        <p>CATALOGUE UPDATED 24.05.25</p>
+        <p>Catalogue data: <a href="https://musicbrainz.org/">MusicBrainz</a></p>
       </div>
     </footer>
   );

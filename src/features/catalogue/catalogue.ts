@@ -8,7 +8,7 @@ export function selectAlbums(albums: Album[], query: string, sort: ExploreSort) 
   const filtered = albums.filter(({ title, artist }) =>
     `${title} ${artist}`.toLowerCase().includes(normalized),
   );
-  if (sort === "release-year") return filtered.sort((a, b) => b.year - a.year);
+  if (sort === "release-year") return filtered.sort((a, b) => (b.year ?? -1) - (a.year ?? -1));
   if (sort === "artist") return filtered.sort((a, b) => a.artist.localeCompare(b.artist));
   return filtered;
 }

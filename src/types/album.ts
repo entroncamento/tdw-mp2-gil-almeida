@@ -10,13 +10,13 @@ export type ArtworkVariant =
   | "green"
   | "paper";
 
-export type AlbumId = number;
+export type AlbumId = number | string;
 
 export type Album = {
   id: AlbumId;
   title: string;
   artist: string;
-  year: number;
+  year: number | null;
   catalogue: string;
   artwork?: ArtworkVariant;
 };

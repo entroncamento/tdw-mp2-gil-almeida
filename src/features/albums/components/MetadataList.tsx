@@ -7,7 +7,7 @@ export function MetadataList({ album, details }: { album: Album; details: AlbumD
       <div>
         <dt>Original release</dt>
         <dd>
-          <time dateTime={`${album.year}`}>{album.year}</time>
+          {album.year !== null ? <time dateTime={`${album.year}`}>{album.year}</time> : <UnavailableMetadata />}
         </dd>
       </div>
       <div>
@@ -26,7 +26,7 @@ export function MetadataList({ album, details }: { album: Album; details: AlbumD
       </div>
       <div>
         <dt>Catalogue no.</dt>
-        <dd>ROT—{album.catalogue}</dd>
+        <dd>{album.catalogue ? `ROT—${album.catalogue}` : <UnavailableMetadata />}</dd>
       </div>
     </dl>
   );

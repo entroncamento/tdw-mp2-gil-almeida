@@ -11,12 +11,14 @@ import { RelatedReleases } from "../features/albums/components/RelatedReleases";
 export function AlbumDetailPage({
   album,
   returnTo,
+  remoteDetails,
 }: {
   album: Album;
   returnTo: AlbumReturnPath;
+  remoteDetails?: AlbumDetails;
 }) {
   const [queued, setQueued] = useState(false);
-  const details: AlbumDetails = albumDetails[album.id] ?? {
+  const details: AlbumDetails = remoteDetails ?? albumDetails[album.id] ?? {
     type: "Album",
     genres: [],
     relatedAlbumIds: albums
@@ -37,7 +39,7 @@ export function AlbumDetailPage({
           <span aria-hidden="true">/</span>
           <span>Albums</span>
           <span aria-hidden="true">/</span>
-          <span aria-current="page">ROT—{album.catalogue}</span>
+          <span aria-current="page">{album.catalogue ? `ROT—${album.catalogue}` : album.title}</span>
         </nav>
 
         <article className="detail-layout">
@@ -46,12 +48,12 @@ export function AlbumDetailPage({
           </div>
           <div className="detail-content">
             <header className="detail-header">
-              <p className="eyebrow">ALBUM / ROT—{album.catalogue}</p>
+              <p className="eyebrow">ALBUM / {remoteDetails ? "MUSICBRAINZ" : `ROT—${album.catalogue}`}</p>
               <h1>{album.title}</h1>
               <p className="detail-artist">{album.artist}</p>
             </header>
             <MetadataList album={album} details={details} />
-            <button
+            {!remoteDetails && <button
               className="queue-button"
               type="button"
               onClick={() => setQueued((current) => !current)}
@@ -59,8 +61,9 @@ export function AlbumDetailPage({
             >
               {queued ? "Added to listening queue" : "Add to listening queue"}
               <span aria-hidden="true">{queued ? "Added" : "+"}</span>
-            </button>
-            <Tracklist details={details} />
+            </button>}
+            {remoteDetails && <p className="intro-copy">Personal library integration is not available for live albums yet.</p>}
+            {remoteDetails ? <section className="tracklist-section"><div className="detail-section-heading"><h2>Tracklist</h2></div><p className="tracklist-unavailable">Edition-specific tracklists are not loaded in this version.</p></section> : <Tracklist details={details} />}
           </div>
         </article>
 

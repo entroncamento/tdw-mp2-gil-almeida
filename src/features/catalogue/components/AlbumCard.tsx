@@ -1,22 +1,23 @@
+import { Link } from "react-router-dom";
+import type { AlbumReturnPath } from "../../../types/navigation";
 import type { Album } from "../../../types/album";
 import { AlbumArtwork } from "./AlbumArtwork";
 
-export function AlbumCard({ album, onOpen }: { album: Album; onOpen: (album: Album) => void }) {
+export function AlbumCard({ album, returnTo = "/" }: { album: Album; returnTo?: AlbumReturnPath }) {
   return (
     <article className="album-card">
-      <a
-        href={`#album-${album.id}`}
+      <Link
+        to={`/albums/${album.id}`} state={{ returnTo }}
         className="artwork-link"
         aria-label={`View ${album.title} by ${album.artist}`}
-        onClick={() => onOpen(album)}
       >
         <AlbumArtwork album={album} />
-      </a>
+      </Link>
       <div className="album-info">
         <h2>
-          <a href={`#album-${album.id}`} onClick={() => onOpen(album)}>
+          <Link to={`/albums/${album.id}`} state={{ returnTo }}>
             {album.title}
-          </a>
+          </Link>
         </h2>
         <p>{album.artist}</p>
         <time dateTime={`${album.year}`}>{album.year}</time>

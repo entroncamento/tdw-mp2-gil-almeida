@@ -1,63 +1,41 @@
+import { Link } from "react-router-dom";
 import type { Page } from "../../types/navigation";
 
 type NavigationItem =
-  | { label: Page; page: Page }
-  | { label: "Diary" | "Lists"; page?: never };
+  | { label: Page; to: "/" | "/library" | "/about" }
+  | { label: "Diary" | "Lists"; to?: never };
 
 const primaryNavigation: NavigationItem[] = [
-  { label: "Explore", page: "Explore" },
+  { label: "Explore", to: "/" },
   { label: "Diary" },
-  { label: "Library", page: "Library" },
+  { label: "Library", to: "/library" },
   { label: "Lists" },
-  { label: "About", page: "About" },
+  { label: "About", to: "/about" },
 ];
 
-function Wordmark({ onExplore }: { onExplore: () => void }) {
-  return (
-    <a className="wordmark" href="#explore" aria-label="Rotation home" onClick={onExplore}>
-      <span aria-hidden="true" className="wordmark-mark">
-        R
-      </span>
-      <span>ROTATION</span>
-    </a>
-  );
-}
-
-export function AppHeader({
-  activePage,
-  onNavigate,
-}: {
-  activePage: Page;
-  onNavigate: (page: Page) => void;
-}) {
+export function AppHeader({ activePage }: { activePage?: Page }) {
   return (
     <header className="site-header">
       <div className="shell header-inner">
-        <Wordmark onExplore={() => onNavigate("Explore")} />
+        <Link className="wordmark" to="/" aria-label="Rotation home">
+          <span aria-hidden="true" className="wordmark-mark">R</span>
+          <span>ROTATION</span>
+        </Link>
         <nav className="primary-nav" aria-label="Primary navigation">
-          {primaryNavigation.map((item) => {
-            const page = item.page;
-            const isActive = page === activePage;
-
-            return (
-              <a
-                className={isActive ? "nav-link active" : "nav-link"}
-                href={page ? `#${page.toLowerCase()}` : "#"}
-                onClick={page ? () => onNavigate(page) : undefined}
-                aria-current={isActive ? "page" : undefined}
-                key={item.label}
-              >
-                {item.label}
-              </a>
-            );
-          })}
+          {primaryNavigation.map((item) => item.to ? (
+            <Link key={item.label} to={item.to}
+              className={item.label === activePage ? "nav-link active" : "nav-link"}
+              aria-current={item.label === activePage ? "location" : undefined}>
+              {item.label}
+            </Link>
+          ) : (
+            <span className="nav-link" key={item.label} aria-disabled="true" title="Coming later">{item.label}</span>
+          ))}
         </nav>
-        <a className="profile-link" href="#">
-          <span className="profile-avatar" aria-hidden="true">
-            AM
-          </span>
+        <span className="profile-link" title="Preview profile">
+          <span className="profile-avatar" aria-hidden="true">AM</span>
           <span className="profile-name">Alex M.</span>
-        </a>
+        </span>
       </div>
     </header>
   );

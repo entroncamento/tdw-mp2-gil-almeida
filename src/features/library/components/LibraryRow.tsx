@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import type { Album } from "../../../types/album";
 import type { LibraryEntry } from "../../../types/library";
 import { AlbumArtwork } from "../../catalogue/components/AlbumArtwork";
@@ -5,11 +6,9 @@ import { AlbumArtwork } from "../../catalogue/components/AlbumArtwork";
 export function LibraryRow({
   entry,
   album,
-  onOpen,
 }: {
   entry: LibraryEntry;
   album: Album;
-  onOpen: (album: Album) => void;
 }) {
   const dateLabel = new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
@@ -19,19 +18,18 @@ export function LibraryRow({
 
   return (
     <li className="library-row">
-      <a
+      <Link
         className="library-artwork"
-        href={`#album-${album.id}`}
-        onClick={() => onOpen(album)}
+        to={`/albums/${album.id}`} state={{ returnTo: "/library" }}
         aria-label={`View ${album.title} by ${album.artist}`}
       >
         <AlbumArtwork album={album} />
-      </a>
+      </Link>
       <div className="library-album">
         <h2>
-          <a href={`#album-${album.id}`} onClick={() => onOpen(album)}>
+          <Link to={`/albums/${album.id}`} state={{ returnTo: "/library" }}>
             {album.title}
-          </a>
+          </Link>
         </h2>
         <p>{album.artist}</p>
         {entry.view === "To Listen" && (
@@ -48,14 +46,13 @@ export function LibraryRow({
         <span>Status</span>
         {entry.status}
       </p>
-      <a
+      <Link
         className="library-open"
-        href={`#album-${album.id}`}
-        onClick={() => onOpen(album)}
+        to={`/albums/${album.id}`} state={{ returnTo: "/library" }}
         aria-label={`Open ${album.title}`}
       >
         View
-      </a>
+      </Link>
     </li>
   );
 }

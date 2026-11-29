@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useState } from "react";
 import { albumDetails, albums } from "../data/albums";
 import type { Album, AlbumDetails } from "../types/album";
-import type { Page } from "../types/navigation";
+import type { AlbumReturnPath } from "../types/navigation";
 import { AlbumArtwork } from "../features/catalogue/components/AlbumArtwork";
 import { MetadataList } from "../features/albums/components/MetadataList";
 import { Tracklist } from "../features/albums/components/Tracklist";
@@ -9,14 +10,10 @@ import { RelatedReleases } from "../features/albums/components/RelatedReleases";
 
 export function AlbumDetailPage({
   album,
-  onBack,
-  onOpen,
-  backLabel,
+  returnTo,
 }: {
   album: Album;
-  onBack: () => void;
-  onOpen: (album: Album) => void;
-  backLabel: Page;
+  returnTo: AlbumReturnPath;
 }) {
   const [queued, setQueued] = useState(false);
   const details: AlbumDetails = albumDetails[album.id] ?? {
@@ -28,15 +25,15 @@ export function AlbumDetailPage({
       .map((candidate) => candidate.id),
   };
 
-  useEffect(() => setQueued(false), [album.id]);
+  const backLabel = returnTo === "/library" ? "Library" : "Explore";
 
   return (
     <main className="album-detail">
       <div className="shell">
         <nav className="breadcrumbs" aria-label="Breadcrumb">
-          <a href={`#${backLabel.toLowerCase()}`} onClick={onBack}>
+          <Link to={returnTo}>
             {backLabel}
-          </a>
+          </Link>
           <span aria-hidden="true">/</span>
           <span>Albums</span>
           <span aria-hidden="true">/</span>
@@ -67,7 +64,7 @@ export function AlbumDetailPage({
           </div>
         </article>
 
-        <RelatedReleases details={details} onOpen={onOpen} />
+        <RelatedReleases details={details} returnTo={returnTo} />
       </div>
     </main>
   );

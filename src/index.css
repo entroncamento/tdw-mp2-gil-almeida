@@ -243,19 +243,18 @@ h1 {
   border-bottom: 1px solid var(--border);
 }
 
-.section-nav a {
+.section-nav span {
   position: relative;
   padding-bottom: 13px;
   color: var(--muted);
   font-size: 12px;
 }
 
-.section-nav a:hover,
-.section-nav a.active {
+.section-nav span.active {
   color: var(--text);
 }
 
-.section-nav a.active::after {
+.section-nav span.active::after {
   content: "";
   position: absolute;
   right: 0;
@@ -1671,4 +1670,16 @@ h1 {
   .project-information > div {
     grid-template-columns: 100px minmax(0, 1fr);
   }
+}
+
+.not-found-link {
+  display: inline-block;
+  margin-top: 20px;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.nav-link[aria-disabled="true"]:hover,
+.profile-link:hover {
+  color: var(--muted);
 }

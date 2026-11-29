@@ -1,13 +1,14 @@
+import type { AlbumReturnPath } from "../../../types/navigation";
 import { albums } from "../../../data/albums";
 import type { Album, AlbumDetails } from "../../../types/album";
 import { AlbumCard } from "../../catalogue/components/AlbumCard";
 
 export function RelatedReleases({
   details,
-  onOpen,
+  returnTo,
 }: {
   details: AlbumDetails;
-  onOpen: (album: Album) => void;
+  returnTo: AlbumReturnPath;
 }) {
   const relatedAlbums = details.relatedAlbumIds
     .map((id) => albums.find((album) => album.id === id))
@@ -23,7 +24,7 @@ export function RelatedReleases({
       </div>
       <div className="related-grid">
         {relatedAlbums.map((album) => (
-          <AlbumCard album={album} onOpen={onOpen} key={album.id} />
+          <AlbumCard album={album} returnTo={returnTo} key={album.id} />
         ))}
       </div>
     </section>

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { albums } from "../data/albums";
 import { libraryEntries } from "../data/library";
-import type { Album } from "../types/album";
 import { isLibrarySourceFilter, type LibrarySourceFilter, type LibraryView } from "../types/library";
 import { librarySortOptions, isLibrarySort, type LibrarySort } from "../types/filters";
 import { EmptyLibraryState } from "../components/content-states";
@@ -9,7 +8,7 @@ import { LibraryRow } from "../features/library/components/LibraryRow";
 
 const libraryViews: LibraryView[] = ["To Listen", "Listened", "Collection"];
 
-export function LibraryPage({ onOpen }: { onOpen: (album: Album) => void }) {
+export function LibraryPage() {
   const [activeView, setActiveView] = useState<LibraryView>("To Listen");
   const [source, setSource] = useState<LibrarySourceFilter>("all");
   const [sortOrder, setSortOrder] = useState<LibrarySort>("newest");
@@ -106,7 +105,7 @@ export function LibraryPage({ onOpen }: { onOpen: (album: Album) => void }) {
             {entries.map((entry) => {
               const album = albums.find((candidate) => candidate.id === entry.albumId);
               return album ? (
-                <LibraryRow entry={entry} album={album} onOpen={onOpen} key={entry.id} />
+                <LibraryRow entry={entry} album={album} key={entry.id} />
               ) : null;
             })}
           </ol>

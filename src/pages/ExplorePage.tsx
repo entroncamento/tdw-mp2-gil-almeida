@@ -3,7 +3,6 @@ import { exploreSortOptions, isExploreSort, type ExploreSort } from "../types/fi
 import { SearchField } from "../features/catalogue/components/SearchField";
 import { AlbumCard } from "../features/catalogue/components/AlbumCard";
 import { EmptySearchResults } from "../components/content-states";
-import { Pagination } from "../components/ui/Pagination";
 
 const exploreNavigation = ["Albums", "Artists", "Genres", "Labels"];
 
@@ -13,10 +12,9 @@ type ExplorePageProps = {
   sort: ExploreSort;
   setSort: (value: ExploreSort) => void;
   visibleAlbums: Album[];
-  onOpen: (album: Album) => void;
 };
 
-export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums, onOpen }: ExplorePageProps) {
+export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums }: ExplorePageProps) {
   return (
     <main>
       <section className="shell page-intro" aria-labelledby="page-title">
@@ -32,14 +30,14 @@ export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums, onO
         </div>
         <nav className="section-nav" aria-label="Explore categories">
           {exploreNavigation.map((item) => (
-            <a
-              href="#"
+            <span
               className={item === "Albums" ? "active" : undefined}
               aria-current={item === "Albums" ? "page" : undefined}
+              aria-disabled={item !== "Albums" ? true : undefined}
               key={item}
             >
               {item}
-            </a>
+            </span>
           ))}
         </nav>
       </section>
@@ -69,13 +67,12 @@ export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums, onO
         {visibleAlbums.length ? (
           <div className="album-grid">
             {visibleAlbums.map((album) => (
-              <AlbumCard album={album} onOpen={onOpen} key={album.id} />
+              <AlbumCard album={album} key={album.id} />
             ))}
           </div>
         ) : (
           <EmptySearchResults query={query} onClear={() => setQuery("")} />
         )}
-        <Pagination />
       </section>
     </main>
   );

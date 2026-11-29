@@ -35,7 +35,7 @@ export function AboutPage() {
               <div>
                 <h3>Discovery</h3>
                 <p>
-                  Browse albums across artists, genres and labels, with enough information to decide
+                  Search albums by title or artist, with enough information to decide
                   what deserves a listen.
                 </p>
               </div>
@@ -45,7 +45,7 @@ export function AboutPage() {
               <div>
                 <h3>Personal archive</h3>
                 <p>
-                  Keep a practical record of what you plan to hear, what you have listened to and
+                  A planned personal archive for what you want to hear, what you have listened to and
                   the physical releases in your collection.
                 </p>
               </div>
@@ -55,7 +55,7 @@ export function AboutPage() {
               <div>
                 <h3>Social recommendations</h3>
                 <p>
-                  Share records directly with friends and retain the human context behind each
+                  A future way to share records directly with friends and retain the human context behind each
                   recommendation.
                 </p>
               </div>

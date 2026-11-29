@@ -4,15 +4,19 @@ import { albumReturnPath, catalogueReturnPath, libraryReturnPath } from "../type
 
 describe("URL filters", () => {
   it("uses defaults when no parameters are provided", () => {
-    expect(readExploreFilters(new URLSearchParams())).toEqual({ query: "", sort: "recent", page: 1 });
+    expect(readExploreFilters(new URLSearchParams())).toEqual({ query: "", scope: "main", sort: "recent", page: 1 });
   });
   it("restores a shared search URL", () => {
     expect(readExploreFilters(new URLSearchParams("q=Title+Fight&sort=artist&page=2")))
-      .toEqual({ query: "Title Fight", sort: "artist", page: 2 });
+      .toEqual({ query: "Title Fight", scope: "main", sort: "artist", page: 2 });
   });
   it.each(["-5", "0", "1.5", "abc", "9007199254740992"])("rejects invalid page %s", (page) => {
     expect(readExploreFilters(new URLSearchParams({ page, sort: "invalid" })))
-      .toEqual({ query: "", sort: "recent", page: 1 });
+      .toEqual({ query: "", scope: "main", sort: "recent", page: 1 });
+  });
+  it("restores an all-types filter and defaults invalid values", () => {
+    expect(readExploreFilters(new URLSearchParams("scope=all")).scope).toBe("all");
+    expect(readExploreFilters(new URLSearchParams("scope=invalid")).scope).toBe("main");
   });
   it("reads a recommendation filter", () => {
     expect(readLibraryFilters(new URLSearchParams("view=to-listen&source=friend&sort=oldest")))

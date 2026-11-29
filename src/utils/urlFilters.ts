@@ -1,4 +1,4 @@
-import { isExploreSort, isLibrarySort } from "../types/filters";
+import { isExploreSort, isLibrarySort, type AlbumScope } from "../types/filters";
 import { isLibrarySourceFilter, type LibraryView } from "../types/library";
 
 export const libraryViewValues = {
@@ -11,8 +11,10 @@ export function readExploreFilters(params: URLSearchParams) {
   const sort = params.get("sort") ?? "";
   const rawPage = params.get("page") ?? "";
   const parsedPage = /^\d+$/.test(rawPage) ? Number(rawPage) : 1;
+  const scope: AlbumScope = params.get("scope") === "all" ? "all" : "main";
   return {
     query: params.get("q") ?? "",
+    scope,
     sort: isExploreSort(sort) ? sort : "recent" as const,
     page: Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1,
   };

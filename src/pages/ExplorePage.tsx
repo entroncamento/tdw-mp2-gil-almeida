@@ -1,26 +1,26 @@
 import { useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useAlbumSearch } from "../features/catalogue/hooks/useCatalogueQueries";
 import { MAX_CATALOGUE_PAGES, MUSICBRAINZ_PAGE_SIZE } from "../features/catalogue/services/musicbrainz";
 import { readExploreFilters, updateParams } from "../utils/urlFilters";
 import { selectAlbums } from "../features/catalogue/catalogue";
 import { Pagination } from "../components/ui/Pagination";
-import { exploreSortOptions, isExploreSort, type ExploreSort } from "../types/filters";
+import { exploreSortOptions, isExploreSort, type ExploreSort, type AlbumScope } from "../types/filters";
 import { SearchField } from "../features/catalogue/components/SearchField";
 import { AlbumCard } from "../features/catalogue/components/AlbumCard";
 import { AlbumGridSkeleton, EmptySearchResults, RequestErrorState } from "../components/content-states";
 
-const exploreNavigation = ["Albums", "Artists", "Genres", "Labels"];
+const discoverySuggestions = ["Radiohead", "Deftones", "Portishead", "Ornatos Violeta"];
 
 export function ExplorePage() {
   const [params, setParams] = useSearchParams();
-  const { query, sort, page: requestedPage } = readExploreFilters(params);
+  const { query, sort, scope, page: requestedPage } = readExploreFilters(params);
   const normalized = query.trim().slice(0, 120);
   const debounced = useDebouncedValue(normalized, 600);
   const page = Math.min(requestedPage, MAX_CATALOGUE_PAGES);
   const waiting = normalized !== debounced;
-  const result = useAlbumSearch(debounced, page, !waiting);
+  const result = useAlbumSearch(debounced, page, !waiting, scope);
   const total = result.data?.total ?? 0;
   const pageCount = Math.min(MAX_CATALOGUE_PAGES, Math.ceil(total / MUSICBRAINZ_PAGE_SIZE));
   const visibleAlbums = selectAlbums(result.data?.items ?? [], "", sort);
@@ -44,6 +44,10 @@ export function ExplorePage() {
     setParams(updateParams(params, { sort: value === "recent" ? null : value }));
   }
 
+  function setScope(value: AlbumScope) {
+    setParams(updateParams(params, { scope: value === "main" ? null : value, page: null }));
+  }
+
   function pageHref(value: number) {
     const search = updateParams(params, { page: value === 1 ? null : String(value) }).toString();
     return search ? `/?${search}` : "/";
@@ -57,21 +61,19 @@ export function ExplorePage() {
             <p className="eyebrow">CATALOGUE / 001</p>
             <h1 id="page-title">Explore albums</h1>
             <p className="intro-copy">
-              Browse album release groups from MusicBrainz. Search by album title or artist.
+              Browse album release groups from MusicBrainz. Main albums excludes live releases, compilations, remixes, demos and DJ mixes.
             </p>
           </div>
           <SearchField value={query} onChange={setQuery} />
         </div>
-        <nav className="section-nav" aria-label="Explore categories">
-          {exploreNavigation.map((item) => (
-            <span
-              className={item === "Albums" ? "active" : undefined}
-              aria-current={item === "Albums" ? "page" : undefined}
-              aria-disabled={item !== "Albums" ? true : undefined}
-              key={item}
-            >
-              {item}
-            </span>
+        <nav className="section-nav discovery-nav" aria-label="Suggested catalogue searches">
+          <span className="discovery-label">Explore</span>
+          <Link to={scope === "all" ? "/?scope=all" : "/"} aria-current={!normalized ? "page" : undefined}>Browse catalogue</Link>
+          {discoverySuggestions.map((artist) => (
+            <Link key={artist} to={`/?${new URLSearchParams({ q: artist, ...(scope === "all" ? { scope } : {}) })}`}
+              aria-current={normalized.toLowerCase() === artist.toLowerCase() ? "page" : undefined}>
+              {artist}
+            </Link>
           ))}
         </nav>
       </section>
@@ -85,20 +87,29 @@ export function ExplorePage() {
               {total > MAX_CATALOGUE_PAGES * MUSICBRAINZ_PAGE_SIZE && <span> · First 10,000 browsable</span>}
             </>}
           </p>
-          <label className="sort-control">
-            <span>Sort by</span>
-            <select
-              value={sort}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                if (isExploreSort(value)) setSort(value);
-              }}
-            >
-              {exploreSortOptions.map(({ value, label }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </label>
+          <div className="catalogue-controls">
+            <label className="sort-control">
+              <span>Album types</span>
+              <select value={scope} onChange={(event) => setScope(event.currentTarget.value === "all" ? "all" : "main")}>
+                <option value="main">Main albums</option>
+                <option value="all">All album types</option>
+              </select>
+            </label>
+            <label className="sort-control">
+              <span>Sort by</span>
+              <select
+                value={sort}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  if (isExploreSort(value)) setSort(value);
+                }}
+              >
+                {exploreSortOptions.map(({ value, label }) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
         {loading ? <AlbumGridSkeleton /> : result.isError ? (

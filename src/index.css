@@ -1,5 +1,6 @@
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap");
-@import "tailwindcss";
+@import "tailwindcss" source(".");
+@source not "./tests";
 
 :root {
   color-scheme: dark;
@@ -1707,3 +1708,48 @@ h1 {
 .edition-pagination button:disabled { opacity: .45; cursor: default; }
 .edition-metadata { margin-top: 18px; }
 .edition-metadata dd { overflow-wrap: anywhere; }
+
+
+/* Editorial search shortcuts, not a second set of inactive routes. */
+.release-label {
+  align-self: center;
+  justify-self: end;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.discovery-nav {
+  gap: 20px;
+  align-items: baseline;
+  overflow-x: auto;
+}
+.discovery-nav .discovery-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.discovery-nav a {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 2px 13px;
+  border-bottom: 2px solid transparent;
+}
+.discovery-nav a:hover,
+.discovery-nav a[aria-current="page"] {
+  color: var(--text);
+}
+.discovery-nav a[aria-current="page"] {
+  border-bottom-color: var(--accent);
+}
+.primary-nav { flex-wrap: wrap; }
+.nav-link.active::after { bottom: 0; }
+.catalogue-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.results-toolbar { gap: 12px; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .catalogue-controls { width: 100%; }
+  .catalogue-controls .sort-control select { max-width: 100%; }
+}
+@media (max-width: 760px) {
+  .discovery-nav { gap: 16px; }
+}

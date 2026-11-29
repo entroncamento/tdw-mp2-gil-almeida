@@ -1,4 +1,5 @@
 import type { Album, AlbumDetails, ReleaseSummary, ReleaseDetail, Track } from "../../../types/album";
+import type { AlbumScope } from "../../../types/filters";
 import { isMusicBrainzId } from "../../../utils/musicbrainzId";
 export { isMusicBrainzId } from "../../../utils/musicbrainzId";
 
@@ -18,10 +19,13 @@ const object = (value: unknown): JsonObject => {
 };
 const text = (value: unknown) => typeof value === "string" ? value : "";
 
-export function buildAlbumQuery(query: string) {
+export function buildAlbumQuery(query: string, scope: AlbumScope = "main") {
   const term = query.trim().slice(0, 120).replace(/[\\"]/g, "\\$&");
   const base = "primarytype:album AND status:official";
-  return term ? `${base} AND (releasegroup:"${term}" OR artist:"${term}")` : base;
+  const scoped = scope === "main"
+    ? `${base} AND NOT (secondarytype:live OR secondarytype:compilation OR secondarytype:remix OR secondarytype:demo OR secondarytype:"dj-mix")`
+    : base;
+  return term ? `${scoped} AND (releasegroup:"${term}" OR artist:"${term}"^4)` : scoped;
 }
 
 export function adaptReleaseGroup(value: unknown): { album: Album; details: AlbumDetails } {
@@ -63,9 +67,9 @@ async function request(path: string, params: URLSearchParams, signal?: AbortSign
   return response.json();
 }
 
-export async function searchAlbums(query: string, page: number, signal?: AbortSignal) {
+export async function searchAlbums(query: string, page: number, signal?: AbortSignal, scope: AlbumScope = "main") {
   if (!Number.isInteger(page) || page < 1 || page > MAX_CATALOGUE_PAGES) throw new CatalogueError("Invalid page");
-  const params = new URLSearchParams({ query: buildAlbumQuery(query), offset: String((page - 1) * MUSICBRAINZ_PAGE_SIZE) });
+  const params = new URLSearchParams({ query: buildAlbumQuery(query, scope), offset: String((page - 1) * MUSICBRAINZ_PAGE_SIZE) });
   return adaptAlbumSearch(await request("/release-group", params, signal));
 }
 

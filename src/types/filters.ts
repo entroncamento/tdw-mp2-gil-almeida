@@ -21,3 +21,5 @@ export function isExploreSort(value: string): value is ExploreSort {
 export function isLibrarySort(value: string): value is LibrarySort {
   return librarySortOptions.some((option) => option.value === value);
 }
+
+export type AlbumScope = "main" | "all";

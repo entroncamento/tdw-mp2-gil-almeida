@@ -70,7 +70,12 @@ describe("MusicBrainz adapters", () => {
 
 describe("Search query and artwork", () => {
   it("limits the default catalogue to official albums", () => {
-    expect(buildAlbumQuery("  ")).toBe("primarytype:album AND status:official");
+    expect(buildAlbumQuery("  ", "all")).toBe("primarytype:album AND status:official");
+    expect(buildAlbumQuery("  ")).toContain("AND NOT (secondarytype:live");
+  });
+  it("boosts artist matches and allows all album types", () => {
+    expect(buildAlbumQuery("Radiohead")).toContain('artist:"Radiohead"^4');
+    expect(buildAlbumQuery("Radiohead", "all")).not.toContain("secondarytype:");
   });
   it("escapes quotes and backslashes in a search term", () => {
     const query = buildAlbumQuery(' A"B\\C ');

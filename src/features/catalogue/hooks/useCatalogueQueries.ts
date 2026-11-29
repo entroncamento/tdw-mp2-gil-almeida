@@ -1,10 +1,11 @@
+import type { AlbumScope } from "../../../types/filters";
 import { useQuery } from "@tanstack/react-query";
 import { getAlbum, searchAlbums, getReleases, getRelease } from "../services/musicbrainz";
 
-export function useAlbumSearch(query: string, page: number, enabled: boolean) {
+export function useAlbumSearch(query: string, page: number, enabled: boolean, scope: AlbumScope = "main") {
   return useQuery({
-    queryKey: ["catalogue", "search", query, page],
-    queryFn: ({ signal }) => searchAlbums(query, page, signal),
+    queryKey: ["catalogue", "search", query, page, scope],
+    queryFn: ({ signal }) => searchAlbums(query, page, signal, scope),
     enabled,
   });
 }

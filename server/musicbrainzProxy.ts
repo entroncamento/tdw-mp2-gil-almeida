@@ -5,11 +5,21 @@ const prefix = "/api/musicbrainz";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-// Development and preview only. All upstream requests in this process share one queue.
-export function musicbrainzProxy(): Plugin {
+// Development and production share the same bounded queue and cache per process.
+export function createMusicbrainzMiddleware() {
   let tail = Promise.resolve();
   let lastStart = 0;
   let pending = 0;
+  const cache = new Map<string, { expiresAt: number; body: unknown }>();
+  const ttl = 5 * 60 * 1000;
+  const maxCacheEntries = 100;
+
+  function readCache(key: string) {
+    const entry = cache.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= Date.now()) { cache.delete(key); return undefined; }
+    return entry;
+  }
 
   function json(res: ServerResponse, status: number, body: unknown) {
     if (res.destroyed || res.writableEnded) return;
@@ -33,7 +43,7 @@ export function musicbrainzProxy(): Plugin {
     if (search) {
       const query = incoming.searchParams.get("query") ?? "";
       const offset = Number(incoming.searchParams.get("offset") ?? "0");
-      if (!query || query.length > 600 || !Number.isInteger(offset) || offset < 0 || offset > 9990) {
+      if (!query || query.length > 1000 || !Number.isInteger(offset) || offset < 0 || offset > 9990) {
         return json(res, 400, { error: "Invalid search parameters" });
       }
       upstream.searchParams.set("query", query);
@@ -55,12 +65,17 @@ export function musicbrainzProxy(): Plugin {
       upstream.searchParams.set("inc", "artist-credits+genres");
     }
     const contact = process.env.ROTATION_CONTACT?.trim();
-    if (!contact) return json(res, 503, { error: "Set ROTATION_CONTACT before starting Vite" });
+    if (!contact) return json(res, 503, { error: "Set ROTATION_CONTACT before starting the server" });
+    const key = upstream.toString();
+    const cached = readCache(key);
+    if (cached) return json(res, 200, cached.body);
     if (pending >= 20) return json(res, 429, { error: "Local request queue is full" });
     pending++;
     tail = tail.then(async () => {
       try {
         if (res.destroyed) return;
+        const cached = readCache(key);
+        if (cached) return json(res, 200, cached.body);
         await pause(Math.max(0, lastStart + 1100 - Date.now()));
         if (res.destroyed) return;
         lastStart = Date.now();
@@ -69,7 +84,13 @@ export function musicbrainzProxy(): Plugin {
           signal: AbortSignal.timeout(15000),
         });
         if (!response.ok) return json(res, response.status, { error: `MusicBrainz HTTP ${response.status}` });
-        json(res, 200, await response.json());
+        const body: unknown = await response.json();
+        if (cache.size >= maxCacheEntries) {
+          const oldest = cache.keys().next().value;
+          if (oldest !== undefined) cache.delete(oldest);
+        }
+        cache.set(key, { expiresAt: Date.now() + ttl, body });
+        json(res, 200, body);
       } catch {
         json(res, 502, { error: "Unable to contact MusicBrainz" });
       } finally {
@@ -78,6 +99,11 @@ export function musicbrainzProxy(): Plugin {
     });
   }
 
+  return middleware;
+}
+
+export function musicbrainzProxy(): Plugin {
+  const middleware = createMusicbrainzMiddleware();
   return {
     name: "rotation-musicbrainz-proxy",
     configureServer(server) { server.middlewares.use(middleware); },

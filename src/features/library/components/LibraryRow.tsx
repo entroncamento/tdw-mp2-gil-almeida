@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { libraryReturnPath } from "../../../types/navigation";
 import type { Album } from "../../../types/album";
 import type { LibraryEntry } from "../../../types/library";
 import { AlbumArtwork } from "../../catalogue/components/AlbumArtwork";
@@ -10,6 +11,8 @@ export function LibraryRow({
   entry: LibraryEntry;
   album: Album;
 }) {
+  const { search } = useLocation();
+  const returnTo = libraryReturnPath(search);
   const dateLabel = new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "short",
@@ -20,14 +23,14 @@ export function LibraryRow({
     <li className="library-row">
       <Link
         className="library-artwork"
-        to={`/albums/${album.id}`} state={{ returnTo: "/library" }}
+        to={`/albums/${album.id}`} state={{ returnTo }}
         aria-label={`View ${album.title} by ${album.artist}`}
       >
         <AlbumArtwork album={album} />
       </Link>
       <div className="library-album">
         <h2>
-          <Link to={`/albums/${album.id}`} state={{ returnTo: "/library" }}>
+          <Link to={`/albums/${album.id}`} state={{ returnTo }}>
             {album.title}
           </Link>
         </h2>
@@ -48,7 +51,7 @@ export function LibraryRow({
       </p>
       <Link
         className="library-open"
-        to={`/albums/${album.id}`} state={{ returnTo: "/library" }}
+        to={`/albums/${album.id}`} state={{ returnTo }}
         aria-label={`Open ${album.title}`}
       >
         View

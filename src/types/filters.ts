@@ -1,5 +1,5 @@
 export const exploreSortOptions = [
-  { value: "recent", label: "Recently added" },
+  { value: "recent", label: "Archive order" },
   { value: "release-year", label: "Release year" },
   { value: "artist", label: "Artist A–Z" },
 ] as const;

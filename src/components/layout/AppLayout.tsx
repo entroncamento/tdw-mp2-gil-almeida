@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AppHeader } from "./AppHeader";
 import { AppFooter } from "./AppFooter";
-import { albumReturnPath } from "../../types/navigation";
+import { albumReturnPath, isLibraryReturnPath } from "../../types/navigation";
 
 export function AppLayout() {
   const { pathname, state } = useLocation();
@@ -13,7 +13,7 @@ export function AppLayout() {
   const activePage = pathname === "/library" ? "Library"
     : pathname === "/about" ? "About"
     : pathname === "/" ? "Explore"
-    : pathname.startsWith("/albums/") ? (albumReturnPath(state) === "/library" ? "Library" : "Explore")
+    : pathname.startsWith("/albums/") ? (isLibraryReturnPath(albumReturnPath(state)) ? "Library" : "Explore")
     : undefined;
 
   return (

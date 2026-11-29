@@ -604,7 +604,8 @@ h1 {
   border-top: 1px solid var(--border);
 }
 
-.pagination button {
+.pagination button,
+.pagination .page-step {
   width: fit-content;
   border: 0;
   background: transparent;
@@ -614,7 +615,7 @@ h1 {
   text-transform: uppercase;
 }
 
-.pagination button:last-child {
+.pagination > :last-child {
   justify-self: end;
 }
 
@@ -629,7 +630,7 @@ h1 {
 }
 
 .page-numbers a,
-.page-numbers span {
+.page-numbers span:not(.page-item) {
   min-width: 26px;
   height: 26px;
   display: grid;
@@ -637,6 +638,11 @@ h1 {
   color: var(--muted);
   font-family: var(--mono);
   font-size: 9px;
+}
+
+.page-item {
+  display: flex;
+  align-items: center;
 }
 
 .page-numbers a:hover {
@@ -1095,11 +1101,11 @@ h1 {
 }
 
 .library-tabs button:hover,
-.library-tabs button[aria-selected="true"] {
+.library-tabs button[aria-pressed="true"] {
   color: var(--text);
 }
 
-.library-tabs button[aria-selected="true"]::after {
+.library-tabs button[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   right: 0;
@@ -1618,10 +1624,6 @@ h1 {
     justify-content: center;
   }
 
-  .page-numbers a:nth-of-type(3),
-  .page-numbers span {
-    display: none;
-  }
 
   .footer-inner {
     align-items: flex-start;

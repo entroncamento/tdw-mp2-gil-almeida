@@ -1,4 +1,9 @@
-import type { Album } from "../types/album";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import { albums } from "../data/albums";
+import { readExploreFilters, updateParams } from "../utils/urlFilters";
+import { selectAlbums, paginateAlbums } from "../features/catalogue/catalogue";
+import { Pagination } from "../components/ui/Pagination";
 import { exploreSortOptions, isExploreSort, type ExploreSort } from "../types/filters";
 import { SearchField } from "../features/catalogue/components/SearchField";
 import { AlbumCard } from "../features/catalogue/components/AlbumCard";
@@ -6,15 +11,25 @@ import { EmptySearchResults } from "../components/content-states";
 
 const exploreNavigation = ["Albums", "Artists", "Genres", "Labels"];
 
-type ExplorePageProps = {
-  query: string;
-  setQuery: (value: string) => void;
-  sort: ExploreSort;
-  setSort: (value: ExploreSort) => void;
-  visibleAlbums: Album[];
-};
+export function ExplorePage() {
+  const [params, setParams] = useSearchParams();
+  const { query, sort, page: requestedPage } = readExploreFilters(params);
+  const filtered = useMemo(() => selectAlbums(albums, query, sort), [query, sort]);
+  const { items: visibleAlbums, total, pageCount, page, first, last } = paginateAlbums(filtered, requestedPage);
 
-export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums }: ExplorePageProps) {
+  function setQuery(value: string) {
+    setParams(updateParams(params, { q: value || null, page: null }), { replace: true });
+  }
+
+  function setSort(value: ExploreSort) {
+    setParams(updateParams(params, { sort: value === "recent" ? null : value, page: null }));
+  }
+
+  function pageHref(value: number) {
+    const search = updateParams(params, { page: value === 1 ? null : String(value) }).toString();
+    return search ? `/?${search}` : "/";
+  }
+
   return (
     <main>
       <section className="shell page-intro" aria-labelledby="page-title">
@@ -45,8 +60,8 @@ export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums }: E
       <section className="shell results" aria-labelledby="results-heading">
         <div className="results-toolbar">
           <p id="results-heading">
-            <strong>{visibleAlbums.length ? `1–${visibleAlbums.length}` : "0"}</strong> of{" "}
-            <span>{query ? visibleAlbums.length : "1,204"} albums</span>
+            <strong>{total ? `${first}–${last}` : "0"}</strong> of{" "}
+            <span>{total} {total === 1 ? "album" : "albums"}</span>
           </p>
           <label className="sort-control">
             <span>Sort by</span>
@@ -73,6 +88,7 @@ export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums }: E
         ) : (
           <EmptySearchResults query={query} onClear={() => setQuery("")} />
         )}
+        <Pagination currentPage={page} pageCount={pageCount} pageHref={pageHref} />
       </section>
     </main>
   );

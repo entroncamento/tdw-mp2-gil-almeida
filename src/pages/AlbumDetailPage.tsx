@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { albumDetails, albums } from "../data/albums";
 import type { Album, AlbumDetails } from "../types/album";
-import type { AlbumReturnPath } from "../types/navigation";
+import { isLibraryReturnPath, type AlbumReturnPath } from "../types/navigation";
 import { AlbumArtwork } from "../features/catalogue/components/AlbumArtwork";
 import { MetadataList } from "../features/albums/components/MetadataList";
 import { Tracklist } from "../features/albums/components/Tracklist";
@@ -25,7 +25,7 @@ export function AlbumDetailPage({
       .map((candidate) => candidate.id),
   };
 
-  const backLabel = returnTo === "/library" ? "Library" : "Explore";
+  const backLabel = isLibraryReturnPath(returnTo) ? "Library" : "Explore";
 
   return (
     <main className="album-detail">

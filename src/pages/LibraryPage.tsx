@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import { libraryViewValues, readLibraryFilters, updateParams } from "../utils/urlFilters";
 import { albums } from "../data/albums";
 import { libraryEntries } from "../data/library";
 import { isLibrarySourceFilter, type LibrarySourceFilter, type LibraryView } from "../types/library";
@@ -9,9 +11,18 @@ import { LibraryRow } from "../features/library/components/LibraryRow";
 const libraryViews: LibraryView[] = ["To Listen", "Listened", "Collection"];
 
 export function LibraryPage() {
-  const [activeView, setActiveView] = useState<LibraryView>("To Listen");
-  const [source, setSource] = useState<LibrarySourceFilter>("all");
-  const [sortOrder, setSortOrder] = useState<LibrarySort>("newest");
+  const [params, setParams] = useSearchParams();
+  const { activeView, source, sortOrder } = readLibraryFilters(params);
+
+  function setActiveView(view: LibraryView) {
+    setParams(updateParams(params, { view: view === "To Listen" ? null : libraryViewValues[view], source: null }));
+  }
+  function setSource(value: LibrarySourceFilter) {
+    setParams(updateParams(params, { source: value === "all" ? null : value }));
+  }
+  function setSortOrder(value: LibrarySort) {
+    setParams(updateParams(params, { sort: value === "newest" ? null : value }));
+  }
 
   const entries = useMemo(() => {
     const filtered = libraryEntries.filter(
@@ -39,18 +50,14 @@ export function LibraryPage() {
         <p className="intro-copy">
           Records saved for later, listening history and physical releases in one place.
         </p>
-        <div className="library-tabs" role="tablist" aria-label="Library views">
+        <div className="library-tabs" role="group" aria-label="Library views">
           {libraryViews.map((view) => {
             const count = libraryEntries.filter((entry) => entry.view === view).length;
             return (
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeView === view}
-                onClick={() => {
-                  setActiveView(view);
-                  setSource("all");
-                }}
+                aria-pressed={activeView === view}
+                onClick={() => setActiveView(view)}
                 key={view}
               >
                 {view}

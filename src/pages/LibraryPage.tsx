@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
-import { albums, type Album } from "../data/albums";
-import { libraryEntries, type LibrarySource, type LibraryView } from "../data/library";
+import { albums } from "../data/albums";
+import { libraryEntries } from "../data/library";
+import type { Album } from "../types/album";
+import { isLibrarySourceFilter, type LibrarySourceFilter, type LibraryView } from "../types/library";
+import { librarySortOptions, isLibrarySort, type LibrarySort } from "../types/filters";
 import { EmptyLibraryState } from "../components/content-states";
 import { LibraryRow } from "../features/library/components/LibraryRow";
 
@@ -8,8 +11,8 @@ const libraryViews: LibraryView[] = ["To Listen", "Listened", "Collection"];
 
 export function LibraryPage({ onOpen }: { onOpen: (album: Album) => void }) {
   const [activeView, setActiveView] = useState<LibraryView>("To Listen");
-  const [source, setSource] = useState<"all" | LibrarySource>("all");
-  const [sortOrder, setSortOrder] = useState("Newest added");
+  const [source, setSource] = useState<LibrarySourceFilter>("all");
+  const [sortOrder, setSortOrder] = useState<LibrarySort>("newest");
 
   const entries = useMemo(() => {
     const filtered = libraryEntries.filter(
@@ -19,8 +22,8 @@ export function LibraryPage({ onOpen }: { onOpen: (album: Album) => void }) {
     );
 
     return [...filtered].sort((a, b) => {
-      if (sortOrder === "Oldest added") return a.dateAdded.localeCompare(b.dateAdded);
-      if (sortOrder === "Album A–Z") {
+      if (sortOrder === "oldest") return a.dateAdded.localeCompare(b.dateAdded);
+      if (sortOrder === "album") {
         const albumA = albums.find((album) => album.id === a.albumId)?.title ?? "";
         const albumB = albums.find((album) => album.id === b.albumId)?.title ?? "";
         return albumA.localeCompare(albumB);
@@ -70,7 +73,10 @@ export function LibraryPage({ onOpen }: { onOpen: (album: Album) => void }) {
                 <span>Source</span>
                 <select
                   value={source}
-                  onChange={(event) => setSource(event.target.value as "all" | LibrarySource)}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    if (isLibrarySourceFilter(value)) setSource(value);
+                  }}
                 >
                   <option value="all">All sources</option>
                   <option value="self">Saved by me</option>
@@ -80,10 +86,16 @@ export function LibraryPage({ onOpen }: { onOpen: (album: Album) => void }) {
             )}
             <label className="sort-control">
               <span>Sort by</span>
-              <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
-                <option>Newest added</option>
-                <option>Oldest added</option>
-                <option>Album A–Z</option>
+              <select
+                value={sortOrder}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  if (isLibrarySort(value)) setSortOrder(value);
+                }}
+              >
+                {librarySortOptions.map(({ value, label }) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
               </select>
             </label>
           </div>

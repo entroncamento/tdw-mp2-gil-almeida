@@ -1,4 +1,4 @@
-import type { AlbumDetails } from "../../../data/albums";
+import type { AlbumDetails } from "../../../types/album";
 
 export function Tracklist({ details }: { details: AlbumDetails }) {
   return (

@@ -1,4 +1,5 @@
-import { albums, type Album, type AlbumDetails } from "../../../data/albums";
+import { albums } from "../../../data/albums";
+import type { Album, AlbumDetails } from "../../../types/album";
 import { AlbumCard } from "../../catalogue/components/AlbumCard";
 
 export function RelatedReleases({

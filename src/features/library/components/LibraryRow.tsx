@@ -1,5 +1,5 @@
-import type { Album } from "../../../data/albums";
-import type { LibraryEntry } from "../../../data/library";
+import type { Album } from "../../../types/album";
+import type { LibraryEntry } from "../../../types/library";
 import { AlbumArtwork } from "../../catalogue/components/AlbumArtwork";
 
 export function LibraryRow({

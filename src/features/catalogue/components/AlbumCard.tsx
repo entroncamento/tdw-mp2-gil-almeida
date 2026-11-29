@@ -1,4 +1,4 @@
-import type { Album } from "../../../data/albums";
+import type { Album } from "../../../types/album";
 import { AlbumArtwork } from "./AlbumArtwork";
 
 export function AlbumCard({ album, onOpen }: { album: Album; onOpen: (album: Album) => void }) {

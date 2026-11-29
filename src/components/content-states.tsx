@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { LibraryView } from "../data/library";
+import type { LibraryView } from "../types/library";
 
 export type MissingArtworkProps = {
   albumTitle: string;

@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { albums, type Album } from "./data/albums";
+import { albums } from "./data/albums";
+import type { Album } from "./types/album";
+import type { ExploreSort } from "./types/filters";
 import type { Page } from "./types/navigation";
 import { AppHeader } from "./components/layout/AppHeader";
 import { AppFooter } from "./components/layout/AppFooter";
@@ -10,7 +12,7 @@ import { ExplorePage } from "./pages/ExplorePage";
 
 export default function App() {
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("Recently added");
+  const [sort, setSort] = useState<ExploreSort>("recent");
   const [selectedAlbum, setSelectedAlbum] = useState<Album | null>(null);
   const [page, setPage] = useState<Page>("Explore");
 
@@ -33,8 +35,8 @@ export default function App() {
         )
       : albums;
 
-    if (sort === "Release year") return [...filtered].sort((a, b) => b.year - a.year);
-    if (sort === "Artist A–Z")
+    if (sort === "release-year") return [...filtered].sort((a, b) => b.year - a.year);
+    if (sort === "artist")
       return [...filtered].sort((a, b) => a.artist.localeCompare(b.artist));
     return filtered;
   }, [query, sort]);

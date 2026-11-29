@@ -1,6 +1,16 @@
 import type { Page } from "../../types/navigation";
 
-const primaryNavigation = ["Explore", "Diary", "Library", "Lists", "About"];
+type NavigationItem =
+  | { label: Page; page: Page }
+  | { label: "Diary" | "Lists"; page?: never };
+
+const primaryNavigation: NavigationItem[] = [
+  { label: "Explore", page: "Explore" },
+  { label: "Diary" },
+  { label: "Library", page: "Library" },
+  { label: "Lists" },
+  { label: "About", page: "About" },
+];
 
 function Wordmark({ onExplore }: { onExplore: () => void }) {
   return (
@@ -26,18 +36,18 @@ export function AppHeader({
         <Wordmark onExplore={() => onNavigate("Explore")} />
         <nav className="primary-nav" aria-label="Primary navigation">
           {primaryNavigation.map((item) => {
-            const isPage = item === "Explore" || item === "Library" || item === "About";
-            const isActive = item === activePage;
+            const page = item.page;
+            const isActive = page === activePage;
 
             return (
               <a
                 className={isActive ? "nav-link active" : "nav-link"}
-                href={isPage ? `#${item.toLowerCase()}` : "#"}
-                onClick={isPage ? () => onNavigate(item as Page) : undefined}
+                href={page ? `#${page.toLowerCase()}` : "#"}
+                onClick={page ? () => onNavigate(page) : undefined}
                 aria-current={isActive ? "page" : undefined}
-                key={item}
+                key={item.label}
               >
-                {item}
+                {item.label}
               </a>
             );
           })}

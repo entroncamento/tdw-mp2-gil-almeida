@@ -1,15 +1,4 @@
-export type LibraryView = "To Listen" | "Listened" | "Collection";
-export type LibrarySource = "self" | "friend";
-
-export type LibraryEntry = {
-  id: number;
-  albumId: number;
-  view: LibraryView;
-  dateAdded: string;
-  status: string;
-  source: LibrarySource;
-  recommendedBy?: string;
-};
+import type { LibraryEntry } from "../types/library";
 
 export const libraryEntries: LibraryEntry[] = [
   {

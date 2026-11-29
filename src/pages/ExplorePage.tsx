@@ -1,4 +1,5 @@
-import type { Album } from "../data/albums";
+import type { Album } from "../types/album";
+import { exploreSortOptions, isExploreSort, type ExploreSort } from "../types/filters";
 import { SearchField } from "../features/catalogue/components/SearchField";
 import { AlbumCard } from "../features/catalogue/components/AlbumCard";
 import { EmptySearchResults } from "../components/content-states";
@@ -9,8 +10,8 @@ const exploreNavigation = ["Albums", "Artists", "Genres", "Labels"];
 type ExplorePageProps = {
   query: string;
   setQuery: (value: string) => void;
-  sort: string;
-  setSort: (value: string) => void;
+  sort: ExploreSort;
+  setSort: (value: ExploreSort) => void;
   visibleAlbums: Album[];
   onOpen: (album: Album) => void;
 };
@@ -51,10 +52,16 @@ export function ExplorePage({ query, setQuery, sort, setSort, visibleAlbums, onO
           </p>
           <label className="sort-control">
             <span>Sort by</span>
-            <select value={sort} onChange={(event) => setSort(event.target.value)}>
-              <option>Recently added</option>
-              <option>Release year</option>
-              <option>Artist A–Z</option>
+            <select
+              value={sort}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (isExploreSort(value)) setSort(value);
+              }}
+            >
+              {exploreSortOptions.map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </select>
           </label>
         </div>

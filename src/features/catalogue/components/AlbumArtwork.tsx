@@ -1,5 +1,5 @@
 import { MissingArtwork } from "../../../components/content-states";
-import type { Album } from "../../../data/albums";
+import type { Album } from "../../../types/album";
 
 export function AlbumArtwork({ album }: { album: Album }) {
   if (!album.artwork) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { albumDetails, albums, type Album, type AlbumDetails } from "../data/albums";
+import { albumDetails, albums } from "../data/albums";
+import type { Album, AlbumDetails } from "../types/album";
 import type { Page } from "../types/navigation";
 import { AlbumArtwork } from "../features/catalogue/components/AlbumArtwork";
 import { MetadataList } from "../features/albums/components/MetadataList";
@@ -19,7 +20,6 @@ export function AlbumDetailPage({
 }) {
   const [queued, setQueued] = useState(false);
   const details: AlbumDetails = albumDetails[album.id] ?? {
-    albumId: album.id,
     type: "Album",
     genres: [],
     relatedAlbumIds: albums

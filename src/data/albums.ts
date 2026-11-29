@@ -1,37 +1,4 @@
-export type ArtworkVariant =
-  | "orbit"
-  | "field"
-  | "blueprint"
-  | "blocks"
-  | "sun"
-  | "type"
-  | "portrait"
-  | "waves"
-  | "green"
-  | "paper";
-
-export type Album = {
-  id: number;
-  title: string;
-  artist: string;
-  year: number;
-  catalogue: string;
-  artwork?: ArtworkVariant;
-};
-
-export type Track = {
-  number: number;
-  title: string;
-  duration?: string;
-};
-
-export type AlbumDetails = {
-  albumId: number;
-  type: string;
-  genres: string[];
-  tracks?: Track[];
-  relatedAlbumIds: number[];
-};
+import type { Album, AlbumDetails, AlbumId } from "../types/album";
 
 export const albums: Album[] = [
   {
@@ -123,9 +90,8 @@ export const albums: Album[] = [
   },
 ];
 
-export const albumDetails: Record<number, AlbumDetails> = {
+export const albumDetails: Partial<Record<AlbumId, AlbumDetails>> = {
   1: {
-    albumId: 1,
     type: "Studio album",
     genres: ["Ambient jazz", "Spiritual jazz", "Electronic"],
     tracks: [
@@ -139,7 +105,6 @@ export const albumDetails: Record<number, AlbumDetails> = {
     relatedAlbumIds: [2, 3, 9],
   },
   2: {
-    albumId: 2,
     type: "Studio album",
     genres: ["Ambient", "Electroacoustic"],
     tracks: [
@@ -150,7 +115,6 @@ export const albumDetails: Record<number, AlbumDetails> = {
     relatedAlbumIds: [1, 8, 10],
   },
   11: {
-    albumId: 11,
     type: "Archival release",
     genres: [],
     relatedAlbumIds: [6, 8],

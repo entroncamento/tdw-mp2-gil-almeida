@@ -1,4 +1,4 @@
-import type { Album, AlbumDetails } from "../../../data/albums";
+import type { Album, AlbumDetails } from "../../../types/album";
 import { UnavailableMetadata } from "../../../components/content-states";
 
 export function MetadataList({ album, details }: { album: Album; details: AlbumDetails }) {

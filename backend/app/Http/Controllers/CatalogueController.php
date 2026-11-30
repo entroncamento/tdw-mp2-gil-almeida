@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Resources\AlbumResource;
+use App\Http\Resources\ReleaseResource;
+use App\Services\Catalogue\CatalogueSearchService;
+use App\Services\Catalogue\CatalogueService;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class CatalogueController extends Controller
+{
+    public function album(string $mbid, CatalogueService $catalogue): JsonResponse
+    {
+        if (! Str::isUuid($mbid)) {
+            return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
+        }
+
+        return $this->resolve(
+            fn () => (new AlbumResource($catalogue->album($mbid)))->response(),
+            true,
+        );
+    }
+
+    public function release(string $mbid, CatalogueService $catalogue): JsonResponse
+    {
+        if (! Str::isUuid($mbid)) {
+            return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
+        }
+
+        return $this->resolve(
+            fn () => (new ReleaseResource($catalogue->release($mbid)))->response(),
+            true,
+        );
+    }
+
+    public function search(Request $request, CatalogueSearchService $catalogue): JsonResponse
+    {
+        $validator = Validator::make($request->query(), [
+            'query' => ['required', 'string', 'max:500'],
+            'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
+            'offset' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('invalid_search', 'Invalid catalogue search parameters.', 422);
+        }
+
+        $input = $validator->validated();
+        $query = trim($input['query']);
+        if ($query === '' || ! mb_check_encoding($query, 'UTF-8')) {
+            return $this->error('invalid_search', 'Invalid catalogue search parameters.', 422);
+        }
+
+        return $this->resolve(function () use ($catalogue, $input, $query) {
+            $limit = (int) ($input['limit'] ?? 25);
+            $offset = (int) ($input['offset'] ?? 0);
+            $result = $catalogue->search($query, $limit, $offset);
+
+            return response()->json([
+                'data' => $result['data']['release-groups'],
+                'meta' => [
+                    'total' => $result['data']['count'],
+                    'offset' => $offset,
+                    'limit' => $limit,
+                    'source' => $result['source'],
+                    'stale' => $result['stale'],
+                ],
+            ]);
+        });
+    }
+
+    private function resolve(Closure $operation, bool $isDetail = false): JsonResponse
+    {
+        try {
+            return $operation();
+        } catch (ConnectionException $exception) {
+            return $this->error('catalogue_unavailable', 'Catalogue temporarily unavailable.', 503);
+        } catch (RequestException $exception) {
+            $status = $exception->response->status();
+
+            if ($isDetail && $status === 404) {
+                return $this->error('not_found', 'Catalogue entity not found.', 404);
+            }
+
+            if ($status === 429 || $status >= 500) {
+                return $this->error('catalogue_unavailable', 'Catalogue temporarily unavailable.', 503);
+            }
+
+            return $this->error('upstream_error', 'Catalogue provider request failed.', 502);
+        } catch (ValidationException $exception) {
+            // Client input was validated above; an importer rejected upstream data.
+            report($exception);
+
+            return $this->error('upstream_error', 'Catalogue provider returned invalid data.', 502);
+        }
+    }
+
+    private function error(string $code, string $message, int $status): JsonResponse
+    {
+        return response()->json(['error' => [
+            'code' => $code,
+            'message' => $message,
+        ]], $status);
+    }
+}

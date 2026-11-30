@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Services\Catalogue;
+
+use App\Services\MusicBrainz\MusicBrainzSearchClient;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
+
+class CatalogueSearchService
+{
+    public function __construct(
+        private readonly MusicBrainzSearchClient $client,
+    ) {}
+
+    /**
+     * Search MusicBrainz release groups using its Lucene query syntax.
+     *
+     * @return array{data: array, source: string, stale: bool}
+     */
+    public function search(string $query, int $limit = 25, int $offset = 0): array
+    {
+        $query = trim($query);
+
+        if ($query === '' || ! mb_check_encoding($query, 'UTF-8') || mb_strlen($query) > 500
+            || $limit < 1 || $limit > 100 || $offset < 0 || $offset > 10000) {
+            throw new InvalidArgumentException('Invalid catalogue search parameters.');
+        }
+
+        // The key includes every parameter affecting the upstream response.
+        $key = 'catalogue:search:release-group:v1:'.hash('sha256', json_encode([
+            $query, $limit, $offset,
+        ], JSON_THROW_ON_ERROR));
+
+        $ttl = max(1, (int) config('catalogue_search.ttl_seconds'));
+        $retention = max($ttl, (int) config('catalogue_search.retention_seconds'));
+
+        // Explicit database store: PHPUnit normally uses the array cache.
+        $cache = Cache::store('database');
+        $entry = $cache->get($key);
+
+        if ($entry !== null && now()->timestamp < $entry['fetched_at'] + $ttl) {
+            return ['data' => $entry['data'], 'source' => 'cache', 'stale' => false];
+        }
+
+        try {
+            $payload = $this->client->releaseGroups($query, $limit, $offset);
+        } catch (ConnectionException|RequestException $exception) {
+            $status = $exception instanceof RequestException
+                ? $exception->response->status()
+                : null;
+
+            $temporary = $status === null || $status === 429
+                || ($status >= 500 && $status <= 599);
+
+            // Recheck age: the HTTP request may have outlasted retention.
+            if ($entry === null || ! $temporary
+                || now()->timestamp >= $entry['fetched_at'] + $retention) {
+                throw $exception;
+            }
+
+            Log::warning('catalogue.search.stale_fallback', [
+                'cache_key' => $key,
+                'upstream_status' => $status,
+                'age_seconds' => now()->timestamp - $entry['fetched_at'],
+            ]);
+
+            return ['data' => $entry['data'], 'source' => 'cache', 'stale' => true];
+        }
+
+        $cache->put($key, [
+            'data' => $payload,
+            'fetched_at' => now()->timestamp,
+        ], $retention);
+
+        return ['data' => $payload, 'source' => 'upstream', 'stale' => false];
+    }
+}

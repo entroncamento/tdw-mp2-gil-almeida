@@ -1,0 +1,41 @@
+name: rotation
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    working_dir: /app
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - rotation
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: rotation
+      POSTGRES_USER: rotation
+      POSTGRES_PASSWORD: rotation_dev
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rotation -d rotation"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - rotation
+
+networks:
+  rotation:
+    driver: bridge
+
+volumes:
+  postgres_data:

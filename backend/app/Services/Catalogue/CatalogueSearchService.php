@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalogue;
 
+use App\Services\MusicBrainz\MusicBrainzBusyException;
 use App\Services\MusicBrainz\MusicBrainzSearchClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -45,36 +46,68 @@ class CatalogueSearchService
             return ['data' => $entry['data'], 'source' => 'cache', 'stale' => false];
         }
 
-        try {
-            $payload = $this->client->releaseGroups($query, $limit, $offset);
-        } catch (ConnectionException|RequestException $exception) {
-            $status = $exception instanceof RequestException
-                ? $exception->response->status()
-                : null;
+        $lock = $cache->lock('catalogue:refresh:'.$key, 120);
 
-            $temporary = $status === null || $status === 429
-                || ($status >= 500 && $status <= 599);
+        if (! $lock->get()) {
+            $entry = $cache->get($key);
 
-            // Recheck age: the HTTP request may have outlasted retention.
-            if ($entry === null || ! $temporary
-                || now()->timestamp >= $entry['fetched_at'] + $retention) {
-                throw $exception;
+            if ($entry !== null && now()->timestamp < $entry['fetched_at'] + $ttl) {
+                return ['data' => $entry['data'], 'source' => 'cache', 'stale' => false];
             }
 
-            Log::warning('catalogue.search.stale_fallback', [
-                'cache_key' => $key,
-                'upstream_status' => $status,
-                'age_seconds' => now()->timestamp - $entry['fetched_at'],
-            ]);
-
-            return ['data' => $entry['data'], 'source' => 'cache', 'stale' => true];
+            return $this->fallback($entry, $key, $retention,
+                new MusicBrainzBusyException('Catalogue search refresh is in progress.'));
         }
 
-        $cache->put($key, [
-            'data' => $payload,
-            'fetched_at' => now()->timestamp,
-        ], $retention);
+        try {
+            // Another worker may have refreshed the cache before we acquired the lock.
+            $entry = $cache->get($key);
 
-        return ['data' => $payload, 'source' => 'upstream', 'stale' => false];
+            if ($entry !== null && now()->timestamp < $entry['fetched_at'] + $ttl) {
+                return ['data' => $entry['data'], 'source' => 'cache', 'stale' => false];
+            }
+
+            try {
+                $payload = $this->client->releaseGroups($query, $limit, $offset);
+            } catch (ConnectionException|RequestException $exception) {
+                return $this->fallback($entry, $key, $retention, $exception);
+            }
+
+            $cache->put($key, [
+                'data' => $payload,
+                'fetched_at' => now()->timestamp,
+            ], $retention);
+
+            return ['data' => $payload, 'source' => 'upstream', 'stale' => false];
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function fallback(
+        ?array $entry,
+        string $key,
+        int $retention,
+        ConnectionException|RequestException $exception,
+    ): array {
+        $status = $exception instanceof RequestException
+            ? $exception->response->status()
+            : null;
+
+        $temporary = $status === null || $status === 429
+            || ($status >= 500 && $status <= 599);
+
+        if ($entry === null || ! $temporary
+            || now()->timestamp >= $entry['fetched_at'] + $retention) {
+            throw $exception;
+        }
+
+        Log::warning('catalogue.search.stale_fallback', [
+            'cache_key' => $key,
+            'upstream_status' => $status,
+            'age_seconds' => now()->timestamp - $entry['fetched_at'],
+        ]);
+
+        return ['data' => $entry['data'], 'source' => 'cache', 'stale' => true];
     }
 }

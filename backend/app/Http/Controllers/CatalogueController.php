@@ -34,7 +34,7 @@ class CatalogueController extends Controller
         $refreshMetadata = (string) ($validator->validated()['metadata'] ?? '0') === '1';
 
         return $this->resolve(
-            fn () => (new AlbumResource($catalogue->album($mbid, $refreshMetadata)))->response(),
+            fn () => (new AlbumResource($catalogue->album($mbid, $refreshMetadata)))->response()->setStatusCode(200),
             true,
         );
     }
@@ -56,7 +56,7 @@ class CatalogueController extends Controller
         $refreshMetadata = (string) ($validator->validated()['metadata'] ?? '0') === '1';
 
         return $this->resolve(
-            fn () => (new ReleaseResource($catalogue->release($mbid, $refreshMetadata)))->response(),
+            fn () => (new ReleaseResource($catalogue->release($mbid, $refreshMetadata)))->response()->setStatusCode(200),
             true,
         );
     }

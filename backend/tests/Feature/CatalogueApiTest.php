@@ -79,6 +79,34 @@ class CatalogueApiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_first_album_read_returns_ok_and_reuses_persisted_data(): void
+    {
+        $payload = $this->albumPayload();
+        $payload['genres'] = [];
+        Http::fake([self::URL.'/release-group/*' => Http::response($payload)]);
+        $url = self::API.'/albums/'.self::ALBUM.'?metadata=1';
+
+        $this->assertDatabaseCount('albums', 0);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.mbid', self::ALBUM);
+        $this->assertDatabaseCount('albums', 1);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.mbid', self::ALBUM);
+        Http::assertSentCount(1);
+    }
+
+    public function test_first_release_read_returns_ok_and_reuses_persisted_data(): void
+    {
+        $payload = $this->releasePayload();
+        $payload['label-info'] = [];
+        Http::fake([self::URL.'/release/*' => Http::response($payload)]);
+        $url = self::API.'/releases/'.self::RELEASE.'?metadata=1';
+
+        $this->assertDatabaseCount('releases', 0);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.mbid', self::RELEASE);
+        $this->assertDatabaseCount('releases', 1);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.mbid', self::RELEASE);
+        Http::assertSentCount(1);
+    }
+
     public function test_search_response_contains_pagination_and_cache_metadata(): void
     {
         Http::fake([self::URL.'/release-group*' => Http::response([

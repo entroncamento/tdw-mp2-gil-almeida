@@ -76,6 +76,8 @@ class ReleaseImporter
                 }
             }
 
+            app(MetadataSynchronizer::class)->labels($release, $payload);
+
             return $release->load([
                 'album.artists',
                 'media.tracks.recording',

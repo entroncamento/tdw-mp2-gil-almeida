@@ -73,6 +73,8 @@ class AlbumImporter
 
             DB::table('album_artists')->insert($credits);
 
+            app(MetadataSynchronizer::class)->genres($album, $payload);
+
             return $album->load('artists');
         });
     }

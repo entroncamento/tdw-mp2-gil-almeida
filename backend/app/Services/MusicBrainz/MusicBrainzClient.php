@@ -32,7 +32,7 @@ class MusicBrainzClient
                 ->connectTimeout(5)
                 ->timeout(config('services.musicbrainz.timeout'))
                 ->get('/release/'.$mbid, [
-                    'inc' => 'recordings+release-groups+artist-credits+media',
+                    'inc' => 'recordings+release-groups+artist-credits+media+labels',
                     'fmt' => 'json',
                 ])
         )->throw()->json();
@@ -71,7 +71,7 @@ class MusicBrainzClient
                 ->connectTimeout(5)
                 ->timeout(config('services.musicbrainz.timeout'))
                 ->get('/release-group/'.$mbid, [
-                    'inc' => 'artist-credits',
+                    'inc' => 'artist-credits+genres',
                     'fmt' => 'json',
                 ])
         )->throw()->json();

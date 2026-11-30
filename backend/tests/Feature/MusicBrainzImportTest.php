@@ -112,7 +112,7 @@ class MusicBrainzImportTest extends TestCase
             return $request->method() === 'GET'
                 && parse_url($request->url(), PHP_URL_PATH)
                     === '/ws/2/release-group/'.self::ALBUM_MBID
-                && ($query['inc'] ?? null) === 'artist-credits'
+                && ($query['inc'] ?? null) === 'artist-credits+genres'
                 && ($query['fmt'] ?? null) === 'json'
                 && $request->hasHeader(
                     'User-Agent',

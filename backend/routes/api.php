@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogueController;
+use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/catalogue')->group(function () {
@@ -17,4 +18,11 @@ Route::prefix('v1/auth')->middleware('web')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
     Route::get('/me', [AuthController::class, 'me'])->middleware('auth:sanctum');
     Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
+});
+
+Route::prefix('v1/library')->middleware(['web', 'auth:sanctum'])->group(function () {
+    Route::get('/wishlist', [WishlistController::class, 'index']);
+    Route::get('/wishlist/{mbid}', [WishlistController::class, 'show']);
+    Route::put('/wishlist/{mbid}', [WishlistController::class, 'store'])->middleware('throttle:library-write');
+    Route::delete('/wishlist/{mbid}', [WishlistController::class, 'destroy'])->middleware('throttle:library-write');
 });

@@ -22,6 +22,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('library-write', fn (Request $request) => Limit::perMinute(30)->by((string) $request->user()->getAuthIdentifier()));
+
         RateLimiter::for('auth-register', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
 
         RateLimiter::for('auth-login', function (Request $request) {

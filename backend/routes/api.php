@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogueController;
+use App\Http\Controllers\LibraryActivityController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,4 +26,13 @@ Route::prefix('v1/library')->middleware(['web', 'auth:sanctum'])->group(function
     Route::get('/wishlist/{mbid}', [WishlistController::class, 'show']);
     Route::put('/wishlist/{mbid}', [WishlistController::class, 'store'])->middleware('throttle:library-write');
     Route::delete('/wishlist/{mbid}', [WishlistController::class, 'destroy'])->middleware('throttle:library-write');
+
+    Route::get('/listening', [LibraryActivityController::class, 'listening']);
+    Route::post('/listening/{mbid}', [LibraryActivityController::class, 'recordListen'])->middleware('throttle:library-write');
+    Route::delete('/listening/{event}', [LibraryActivityController::class, 'deleteListen'])->where('event', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+
+    Route::get('/ratings', [LibraryActivityController::class, 'ratings']);
+    Route::get('/ratings/{mbid}', [LibraryActivityController::class, 'showRating']);
+    Route::put('/ratings/{mbid}', [LibraryActivityController::class, 'storeRating'])->middleware('throttle:library-write');
+    Route::delete('/ratings/{mbid}', [LibraryActivityController::class, 'deleteRating'])->middleware('throttle:library-write');
 });

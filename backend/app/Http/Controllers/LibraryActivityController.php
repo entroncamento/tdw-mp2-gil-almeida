@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Concerns\HandlesCatalogueFailures;
+use App\Http\Resources\AlbumResource;
+use App\Models\Album;
+use App\Models\AlbumRating;
+use App\Models\ListeningEvent;
+use App\Services\Catalogue\CatalogueService;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class LibraryActivityController extends Controller
+{
+    use HandlesCatalogueFailures;
+
+    public function listening(Request $request): JsonResponse
+    {
+        return $this->page($request, $request->user()->listeningEvents(), 'listened_at', fn (ListeningEvent $event) => $this->eventData($event));
+    }
+
+    public function recordListen(Request $request, string $mbid, CatalogueService $catalogue): JsonResponse
+    {
+        if (! Str::isUuid($mbid)) {
+            return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
+        }
+
+        $input = $request->validate([
+            'listened_at' => ['bail', 'sometimes', 'required', 'string', 'date', 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/D', 'before_or_equal:now'],
+        ]);
+        $listenedAt = isset($input['listened_at']) ? Carbon::parse($input['listened_at'])->utc()->startOfSecond() : now()->utc()->startOfSecond();
+        $mbid = strtolower($mbid);
+
+        return $this->resolve(function () use ($request, $mbid, $catalogue, $listenedAt) {
+            $album = $this->localAlbum($mbid, $catalogue);
+            $event = $request->user()->listeningEvents()->create([
+                'album_id' => $album->getKey(),
+                'listened_at' => $listenedAt,
+            ]);
+            $event->setRelation('album', $album->loadMissing(['artists', 'genres']));
+
+            return response()->json(['data' => $this->eventData($event)], 201)->header('Cache-Control', 'no-store');
+        }, true);
+    }
+
+    public function deleteListen(Request $request, string $event): Response|JsonResponse
+    {
+        // Scope the deletion to the authenticated owner, including the existence check.
+        $deleted = $request->user()->listeningEvents()->whereKey($event)->delete();
+
+        if (! $deleted) {
+            return $this->error('not_found', 'Listening event not found.', 404)->header('Cache-Control', 'no-store');
+        }
+
+        return response()->noContent()->header('Cache-Control', 'no-store');
+    }
+
+    public function ratings(Request $request): JsonResponse
+    {
+        return $this->page($request, $request->user()->albumRatings(), 'updated_at', fn (AlbumRating $rating) => [
+            'score' => $rating->score,
+            'updated_at' => $rating->updated_at->toIso8601String(),
+            'album' => new AlbumResource($rating->album),
+        ]);
+    }
+
+    public function showRating(Request $request, string $mbid): JsonResponse
+    {
+        if (! Str::isUuid($mbid)) {
+            return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
+        }
+
+        $mbid = strtolower($mbid);
+        $rating = $request->user()->albumRatings()
+            ->whereHas('album', fn ($query) => $query->where('musicbrainz_id', $mbid))->first();
+
+        return $this->ratingState($mbid, $rating?->score);
+    }
+
+    public function storeRating(Request $request, string $mbid, CatalogueService $catalogue): JsonResponse
+    {
+        if (! Str::isUuid($mbid)) {
+            return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
+        }
+
+        $input = $request->validate(['score' => ['required', 'integer', 'min:1', 'max:10']]);
+        $score = (int) $input['score'];
+        $mbid = strtolower($mbid);
+
+        return $this->resolve(function () use ($request, $mbid, $catalogue, $score) {
+            $album = $this->localAlbum($mbid, $catalogue);
+            $now = now();
+
+            // One statement prevents duplicate ratings and preserves timestamps on a repeated PUT.
+            DB::statement(
+                'INSERT INTO album_ratings (user_id, album_id, score, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, album_id) DO UPDATE SET score = EXCLUDED.score, updated_at = EXCLUDED.updated_at WHERE album_ratings.score IS DISTINCT FROM EXCLUDED.score',
+                [$request->user()->getKey(), $album->getKey(), $score, $now, $now],
+            );
+
+            return $this->ratingState($mbid, $score);
+        }, true);
+    }
+
+    public function deleteRating(Request $request, string $mbid): Response|JsonResponse
+    {
+        if (! Str::isUuid($mbid)) {
+            return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
+        }
+
+        $request->user()->albumRatings()
+            ->whereIn('album_id', Album::query()->where('musicbrainz_id', strtolower($mbid))->select('id'))
+            ->delete();
+
+        return response()->noContent()->header('Cache-Control', 'no-store');
+    }
+
+    private function localAlbum(string $mbid, CatalogueService $catalogue): Album
+    {
+        return Album::where('musicbrainz_id', $mbid)->first() ?? $catalogue->album($mbid);
+    }
+
+    private function eventData(ListeningEvent $event): array
+    {
+        return [
+            'id' => $event->getKey(),
+            'listened_at' => $event->listened_at->toIso8601String(),
+            'album' => new AlbumResource($event->album),
+        ];
+    }
+
+    private function ratingState(string $mbid, ?int $score): JsonResponse
+    {
+        return response()->json(['data' => ['mbid' => $mbid, 'score' => $score]])->header('Cache-Control', 'no-store');
+    }
+
+    private function page(Request $request, HasMany $query, string $order, callable $serialize): JsonResponse
+    {
+        $input = $request->validate([
+            'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
+            'offset' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
+        ]);
+        $limit = (int) ($input['limit'] ?? 25);
+        $offset = (int) ($input['offset'] ?? 0);
+        $total = (clone $query)->count();
+        $entries = $query->with(['album.artists', 'album.genres'])
+            ->orderByDesc($order)->orderByDesc('id')
+            ->offset($offset)->limit($limit)->get();
+        $next = $offset + $entries->count();
+
+        return response()->json([
+            'data' => $entries->map($serialize)->values(),
+            'meta' => [
+                'total' => $total,
+                'limit' => $limit,
+                'offset' => $offset,
+                'next_offset' => $entries->isNotEmpty() && $next < $total && $next <= 10000 ? $next : null,
+            ],
+        ])->header('Cache-Control', 'no-store');
+    }
+}

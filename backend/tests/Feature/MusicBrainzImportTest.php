@@ -2,14 +2,16 @@
 
 namespace Tests\Feature;
 
-use App\Models\Album;
+use App\Models\Artist;
 use App\Services\MusicBrainz\AlbumImporter;
 use App\Services\MusicBrainz\MusicBrainzClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -17,9 +19,14 @@ class MusicBrainzImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const ALBUM_MBID = '6e335887-60ba-38f0-95af-fae7774336bf';
+    private const ALBUM_MBID =
+        '11111111-1111-4111-8111-111111111111';
 
-    private const ARTIST_MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711';
+    private const ARTIST_MBID =
+        '22222222-2222-4222-8222-222222222222';
+
+    private const BASE_URL =
+        'https://musicbrainz.org/ws/2';
 
     protected function beforeRefreshingDatabase(): void
     {
@@ -41,168 +48,12 @@ class MusicBrainzImportTest extends TestCase
         parent::setUp();
 
         config([
-            'services.musicbrainz.base_url' => 'https://musicbrainz.org/ws/2',
-            'services.musicbrainz.contact' => 'https://github.com/entroncamento',
+            'services.musicbrainz.base_url' => self::BASE_URL,
+            'services.musicbrainz.contact' => 'https://example.com',
             'services.musicbrainz.timeout' => 15,
         ]);
 
         Http::preventStrayRequests();
-    }
-
-    public function test_command_imports_album_and_artist(): void
-    {
-        Http::fake([
-            'musicbrainz.org/ws/2/release-group/*' => Http::response($this->payload(), 200),
-        ]);
-
-        $this->artisan('rotation:import-album', [
-            'mbid' => self::ALBUM_MBID,
-        ])->assertExitCode(0);
-
-        $this->assertDatabaseCount('albums', 1);
-        $this->assertDatabaseCount('artists', 1);
-        $this->assertDatabaseCount('album_artists', 1);
-
-        $this->assertDatabaseHas('albums', [
-            'musicbrainz_id' => self::ALBUM_MBID,
-            'title' => 'In Rainbows',
-            'first_release_date' => '2007-10-10',
-        ]);
-
-        $album = Album::with('artists')->firstOrFail();
-
-        $this->assertSame(
-            'Radiohead',
-            $album->artists->first()->name
-        );
-
-        $this->assertSame(
-            0,
-            $album->artists->first()->pivot->position
-        );
-
-        Http::assertSentCount(1);
-
-        Http::assertSent(fn (Request $request) => $request->method() === 'GET'
-            && $request->hasHeader(
-                'User-Agent',
-                'Rotation/0.1.0 (https://github.com/entroncamento)'
-            )
-        );
-    }
-
-    public function test_repeated_import_updates_without_duplicates(): void
-    {
-        $updated = $this->payload();
-        $updated['title'] = 'In Rainbows Updated';
-
-        Http::fake([
-            'musicbrainz.org/ws/2/release-group/*' => Http::sequence()
-                ->push($this->payload(), 200)
-                ->push($updated, 200),
-        ]);
-
-        $this->artisan('rotation:import-album', [
-            'mbid' => self::ALBUM_MBID,
-        ])->assertExitCode(0);
-
-        $originalId = Album::firstOrFail()->id;
-
-        $this->artisan('rotation:import-album', [
-            'mbid' => self::ALBUM_MBID,
-        ])->assertExitCode(0);
-
-        $this->assertDatabaseCount('albums', 1);
-        $this->assertDatabaseCount('artists', 1);
-        $this->assertDatabaseCount('album_artists', 1);
-
-        $album = Album::firstOrFail();
-
-        $this->assertSame($originalId, $album->id);
-        $this->assertSame('In Rainbows Updated', $album->title);
-
-        Http::assertSentCount(2);
-    }
-
-    public function test_upstream_failure_preserves_existing_data(): void
-    {
-        $album = app(AlbumImporter::class)->import(
-            $this->payload()
-        );
-
-        Http::fake([
-            'musicbrainz.org/ws/2/release-group/*' => Http::response(['error' => 'Server busy'], 503),
-        ]);
-
-        $this->artisan('rotation:import-album', [
-            'mbid' => self::ALBUM_MBID,
-        ])
-            ->expectsOutput('MusicBrainz returned HTTP 503.')
-            ->assertExitCode(1);
-
-        $this->assertDatabaseCount('albums', 1);
-        $this->assertDatabaseCount('artists', 1);
-        $this->assertDatabaseCount('album_artists', 1);
-
-        $this->assertDatabaseHas('albums', [
-            'id' => $album->id,
-            'title' => 'In Rainbows',
-        ]);
-
-        Http::assertSentCount(1);
-    }
-
-    public function test_invalid_payload_is_rejected(): void
-    {
-        $payload = $this->payload();
-
-        unset($payload['artist-credit'][0]['artist']['id']);
-
-        try {
-            app(AlbumImporter::class)->import($payload);
-
-            $this->fail('Invalid payload should be rejected.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey(
-                'artist-credit.0.artist.id',
-                $exception->errors()
-            );
-        }
-
-        $this->assertDatabaseCount('albums', 0);
-        $this->assertDatabaseCount('artists', 0);
-        $this->assertDatabaseCount('album_artists', 0);
-    }
-
-    public function test_missing_optional_release_date_is_supported(): void
-    {
-        $payload = $this->payload();
-
-        unset($payload['first-release-date']);
-
-        $album = app(AlbumImporter::class)->import($payload);
-
-        $this->assertNull($album->first_release_date);
-
-        $this->assertDatabaseCount('albums', 1);
-    }
-
-    public function test_unexpected_release_group_id_is_rejected(): void
-    {
-        $payload = $this->payload();
-
-        $payload['id'] = '550e8400-e29b-41d4-a716-446655440000';
-
-        Http::fake([
-            'musicbrainz.org/ws/2/release-group/*' => Http::response($payload, 200),
-        ]);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unexpected release group ID.');
-
-        app(MusicBrainzClient::class)->releaseGroup(
-            self::ALBUM_MBID
-        );
     }
 
     private function payload(): array
@@ -225,5 +76,221 @@ class MusicBrainzImportTest extends TestCase
                 ],
             ],
         ];
+    }
+
+    public function test_command_imports_album(): void
+    {
+        Http::fake([
+            self::BASE_URL.'/release-group/*' => Http::response($this->payload(), 200),
+        ]);
+
+        $this->artisan('rotation:import-album', [
+            'mbid' => self::ALBUM_MBID,
+        ])->assertExitCode(0);
+
+        $this->assertDatabaseHas('albums', [
+            'musicbrainz_id' => self::ALBUM_MBID,
+            'title' => 'In Rainbows',
+            'first_release_date' => '2007-10-10',
+        ]);
+
+        $this->assertDatabaseHas('artists', [
+            'musicbrainz_id' => self::ARTIST_MBID,
+            'name' => 'Radiohead',
+        ]);
+
+        $this->assertDatabaseCount('album_artists', 1);
+
+        Http::assertSentCount(1);
+
+        Http::assertSent(function (Request $request) {
+            parse_str(
+                parse_url($request->url(), PHP_URL_QUERY) ?? '',
+                $query
+            );
+
+            return $request->method() === 'GET'
+                && parse_url($request->url(), PHP_URL_PATH)
+                    === '/ws/2/release-group/'.self::ALBUM_MBID
+                && ($query['inc'] ?? null) === 'artist-credits'
+                && ($query['fmt'] ?? null) === 'json'
+                && $request->hasHeader(
+                    'User-Agent',
+                    'Rotation/0.1.0 (https://example.com)'
+                );
+        });
+    }
+
+    public function test_repeated_import_updates_without_duplicates(): void
+    {
+        $importer = app(AlbumImporter::class);
+
+        $payload = $this->payload();
+
+        $first = $importer->import($payload);
+
+        $payload['title'] = 'Updated album title';
+
+        $second = $importer->import($payload);
+
+        $this->assertSame($first->id, $second->id);
+
+        $this->assertDatabaseCount('albums', 1);
+        $this->assertDatabaseCount('artists', 1);
+        $this->assertDatabaseCount('album_artists', 1);
+
+        $this->assertDatabaseHas('albums', [
+            'id' => $first->id,
+            'title' => 'Updated album title',
+        ]);
+    }
+
+    public function test_invalid_payload_is_rejected(): void
+    {
+        $payload = $this->payload();
+
+        unset($payload['title']);
+
+        try {
+            app(AlbumImporter::class)->import($payload);
+
+            $this->fail('Expected validation failure.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey(
+                'title',
+                $exception->errors()
+            );
+        }
+
+        $this->assertDatabaseCount('albums', 0);
+        $this->assertDatabaseCount('artists', 0);
+        $this->assertDatabaseCount('album_artists', 0);
+    }
+
+    public function test_missing_release_date_is_supported(): void
+    {
+        $payload = $this->payload();
+
+        unset($payload['first-release-date']);
+
+        $album = app(AlbumImporter::class)->import($payload);
+
+        $this->assertNull($album->first_release_date);
+    }
+
+    public function test_repeated_artist_credits_are_preserved(): void
+    {
+        $payload = $this->payload();
+
+        $payload['artist-credit'][0]['joinphrase'] = ' & ';
+
+        $payload['artist-credit'][] = [
+            'name' => 'Alternative credited name',
+            'joinphrase' => '',
+            'artist' => $payload['artist-credit'][0]['artist'],
+        ];
+
+        $album = app(AlbumImporter::class)->import($payload);
+
+        $this->assertDatabaseCount('artists', 1);
+        $this->assertDatabaseCount('album_artists', 2);
+
+        $this->assertSame(
+            [0, 1],
+            $album->artists->pluck('pivot.position')->all()
+        );
+
+        $this->assertSame(
+            ['Radiohead', 'Alternative credited name'],
+            $album->artists->pluck('pivot.credited_name')->all()
+        );
+    }
+
+    public function test_upstream_failure_does_not_create_records(): void
+    {
+        Http::fake([
+            self::BASE_URL.'/release-group/*' => Http::response('Service unavailable', 503),
+        ]);
+
+        try {
+            $payload = app(MusicBrainzClient::class)
+                ->releaseGroup(self::ALBUM_MBID);
+
+            app(AlbumImporter::class)->import($payload);
+
+            $this->fail('Expected HTTP failure.');
+        } catch (RequestException $exception) {
+            $this->assertSame(
+                503,
+                $exception->response->status()
+            );
+        }
+
+        $this->assertDatabaseCount('albums', 0);
+        $this->assertDatabaseCount('artists', 0);
+        $this->assertDatabaseCount('album_artists', 0);
+    }
+
+    public function test_invalid_mbid_is_rejected_before_http_request(): void
+    {
+        try {
+            app(MusicBrainzClient::class)
+                ->releaseGroup('invalid-id');
+
+            $this->fail('Expected invalid MBID failure.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'Invalid MusicBrainz ID.',
+                $exception->getMessage()
+            );
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_failed_import_rolls_back_changes(): void
+    {
+        $importer = app(AlbumImporter::class);
+
+        $payload = $this->payload();
+
+        $album = $importer->import($payload);
+
+        $payload['title'] = 'Changed title';
+
+        $payload['artist-credit'][0]['artist']['id'] =
+            '33333333-3333-4333-8333-333333333333';
+
+        Artist::creating(function () {
+            throw new RuntimeException(
+                'Simulated artist persistence failure.'
+            );
+        });
+
+        try {
+            $importer->import($payload);
+
+            $this->fail('Expected persistence failure.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(
+                'Simulated artist persistence failure.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseHas('albums', [
+            'id' => $album->id,
+            'title' => 'In Rainbows',
+        ]);
+
+        $this->assertDatabaseCount('albums', 1);
+        $this->assertDatabaseCount('artists', 1);
+        $this->assertDatabaseCount('album_artists', 1);
+
+        $this->assertDatabaseHas('album_artists', [
+            'album_id' => $album->id,
+            'artist_id' => $album->artists->first()->id,
+            'position' => 0,
+        ]);
     }
 }

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "../../features/auth/AuthProvider";
 import type { Page } from "../../types/navigation";
 
 type NavigationItem = { label: Page; to: "/" | "/library" | "/about" };
@@ -10,6 +11,7 @@ const primaryNavigation: NavigationItem[] = [
 ];
 
 export function AppHeader({ activePage }: { activePage?: Page }) {
+  const auth = useAuth();
   return (
     <header className="site-header">
       <div className="shell header-inner">
@@ -26,7 +28,12 @@ export function AppHeader({ activePage }: { activePage?: Page }) {
             </Link>
           ))}
         </nav>
-        <span className="release-label">v0.1 · Preview</span>
+        {auth.status === "disabled" ? <span className="release-label">v0.1 · Preview</span>
+          : auth.status === "checking" ? <span className="release-label" role="status">Checking session…</span>
+          : <Link className="profile-link" to={auth.status === "guest" ? "/login" : "/account"}>
+              <span className="profile-avatar" aria-hidden="true">{auth.user?.name.slice(0, 1).toUpperCase() ?? "R"}</span>
+              {auth.status === "guest" ? "Sign in" : "Account"}
+            </Link>}
       </div>
     </header>
   );

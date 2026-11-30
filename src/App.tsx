@@ -6,16 +6,26 @@ import { AboutPage } from "./pages/AboutPage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
+import { AuthProvider, authEnabled } from "./features/auth/AuthProvider";
+import { AccountPage, LoginPage, RegisterPage, RequireAuth } from "./features/auth/AuthPages";
+
 export default function App() {
   return (
-    <Routes>
-      <Route element={<AppLayout />}>
-        <Route index element={<ExplorePage />} />
-        <Route path="albums/:albumId" element={<AlbumDetailRoute />} />
-        <Route path="library" element={<LibraryPage />} />
-        <Route path="about" element={<AboutPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route index element={<ExplorePage />} />
+          <Route path="albums/:albumId" element={<AlbumDetailRoute />} />
+          <Route path="library" element={authEnabled ? <RequireAuth><LibraryPage /></RequireAuth> : <LibraryPage />} />
+          {authEnabled && <>
+            <Route path="login" element={<LoginPage />} />
+            <Route path="register" element={<RegisterPage />} />
+            <Route path="account" element={<AccountPage />} />
+          </>}
+          <Route path="about" element={<AboutPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </AuthProvider>
   );
 }

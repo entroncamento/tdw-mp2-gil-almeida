@@ -1,0 +1,57 @@
+name: rotation-production-local
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/production/Dockerfile
+      target: backend
+    environment:
+      APP_NAME: Rotation
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${ROTATION_PROD_APP_KEY:?Set ROTATION_PROD_APP_KEY}
+      APP_URL: http://127.0.0.1:8080
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: rotation
+      DB_USERNAME: rotation
+      DB_PASSWORD: ${ROTATION_PROD_DB_PASSWORD:?Set ROTATION_PROD_DB_PASSWORD}
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: info
+      MUSICBRAINZ_CONTACT: ${MUSICBRAINZ_CONTACT:?Set MUSICBRAINZ_CONTACT}
+      MUSICBRAINZ_RESILIENCE_ENABLED: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/production/Dockerfile
+      target: web
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - app
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: rotation
+      POSTGRES_USER: rotation
+      POSTGRES_PASSWORD: ${ROTATION_PROD_DB_PASSWORD:?Set ROTATION_PROD_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rotation -d rotation"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

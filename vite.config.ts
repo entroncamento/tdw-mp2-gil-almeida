@@ -20,9 +20,13 @@ export default defineConfig({
     port: 8443,
     strictPort: true,
     proxy: {
+      "/sanctum/csrf-cookie": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: false,
+      },
       "/api/v1": {
         target: "http://127.0.0.1:8000",
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
   },

@@ -20,6 +20,12 @@ services:
       DB_PASSWORD: ${ROTATION_PROD_DB_PASSWORD:?Set ROTATION_PROD_DB_PASSWORD}
       CACHE_STORE: database
       SESSION_DRIVER: database
+      SESSION_COOKIE: rotation_prod_session
+      SESSION_ENCRYPT: "true"
+      SESSION_HTTP_ONLY: "true"
+      SESSION_SAME_SITE: lax
+      # HTTP loopback only. Public deployments must use HTTPS and Secure cookies.
+      SESSION_SECURE_COOKIE: "false"
       QUEUE_CONNECTION: database
       LOG_CHANNEL: stderr
       LOG_LEVEL: info

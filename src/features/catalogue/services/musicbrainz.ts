@@ -88,7 +88,31 @@ export async function searchAlbums(query: string, page: number, signal?: AbortSi
 
 export async function getAlbum(id: string, signal?: AbortSignal) {
   if (!isMusicBrainzId(id)) throw new CatalogueError("Invalid album identifier", 404);
+  const laravelBase = import.meta.env.VITE_CATALOGUE_DETAIL_BASE_URL;
+  if (laravelBase) {
+    const payload = object(await request(`/albums/${id}`, new URLSearchParams({ metadata: "1" }), signal, laravelBase));
+    const result = adaptCatalogueAlbum(payload.data);
+    if (result.album.id !== id.toLowerCase()) throw new CatalogueError("Unexpected album identifier");
+    return result;
+  }
   return adaptReleaseGroup(await request(`/release-group/${id}`, new URLSearchParams(), signal));
+}
+
+// Keep the UI contract independent of the Laravel response field names.
+export function adaptCatalogueAlbum(value: unknown) {
+  const row = object(value);
+  if (!Array.isArray(row.artists) || !Array.isArray(row.genres)) {
+    throw new CatalogueError("Invalid catalogue album metadata");
+  }
+  return adaptReleaseGroup({
+    id: row.mbid, title: row.title,
+    "first-release-date": row.first_release_date, "primary-type": row.primary_type,
+    "artist-credit": row.artists.map((item: unknown) => {
+      const credit = object(item);
+      return { name: credit.credited_name, joinphrase: credit.join_phrase, artist: { name: credit.name } };
+    }),
+    genres: row.genres,
+  });
 }
 
 export const RELEASE_PAGE_SIZE = 25;
@@ -151,14 +175,71 @@ export function adaptReleaseDetail(value: unknown): ReleaseDetail {
   };
 }
 
+export function adaptCatalogueRelease(value: unknown): ReleaseDetail {
+  const row = object(value);
+  if (!Array.isArray(row.media) || !Array.isArray(row.labels)) {
+    throw new CatalogueError("Invalid catalogue edition metadata");
+  }
+  return adaptReleaseDetail({
+    id: row.mbid, title: row.title, date: row.release_date,
+    country: row.country, status: row.status, disambiguation: row.disambiguation,
+    media: row.media.map((item: unknown) => {
+      const medium = object(item);
+      if (!Array.isArray(medium.tracks)) throw new CatalogueError("Invalid catalogue tracklist");
+      return { ...medium, tracks: medium.tracks.map((item: unknown) => {
+        const track = object(item);
+        const recording = object(track.recording);
+        return { ...track, length: track.duration_ms, recording: { ...recording, length: recording.duration_ms } };
+      }) };
+    }),
+    "label-info": row.labels.map((item: unknown) => {
+      const entry = object(item);
+      return { label: entry.label, "catalog-number": entry.catalogue_number };
+    }),
+  });
+}
+
+function nextReleaseOffset(offset: number, count: number, total: number): number | null {
+  const next = offset + count;
+  return count > 0 && next < total && next <= MAX_RELEASE_OFFSET ? next : null;
+}
+
+export function adaptCatalogueReleasePage(value: unknown, offset: number) {
+  const payload = object(value);
+  const meta = object(payload.meta);
+  const page = adaptReleasePage({ "release-count": meta.total, releases: payload.data });
+  const nextOffset = nextReleaseOffset(offset, page.items.length, page.total);
+  if (meta.offset !== offset || meta.limit !== RELEASE_PAGE_SIZE
+    || page.items.length > RELEASE_PAGE_SIZE
+    || page.items.length > Math.max(0, page.total - offset)
+    || (page.items.length === 0 && offset < page.total)
+    || meta.next_offset !== nextOffset) {
+    throw new CatalogueError("Invalid catalogue edition pagination");
+  }
+  return { ...page, nextOffset };
+}
+
 export async function getReleases(groupId: string, offset: number, signal?: AbortSignal) {
   if (!isMusicBrainzId(groupId) || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX_RELEASE_OFFSET) {
     throw new CatalogueError("Invalid edition browse parameters");
   }
-  return adaptReleasePage(await request("/release", new URLSearchParams({ "release-group": groupId, offset: String(offset) }), signal));
+  const laravelBase = import.meta.env.VITE_CATALOGUE_DETAIL_BASE_URL;
+  if (laravelBase) {
+    const params = new URLSearchParams({ offset: String(offset), limit: String(RELEASE_PAGE_SIZE) });
+    return adaptCatalogueReleasePage(await request(`/albums/${groupId}/releases`, params, signal, laravelBase), offset);
+  }
+  const page = adaptReleasePage(await request("/release", new URLSearchParams({ "release-group": groupId, offset: String(offset) }), signal));
+  return { ...page, nextOffset: nextReleaseOffset(offset, page.items.length, page.total) };
 }
 
 export async function getRelease(id: string, signal?: AbortSignal) {
   if (!isMusicBrainzId(id)) throw new CatalogueError("Invalid edition identifier", 404);
+  const laravelBase = import.meta.env.VITE_CATALOGUE_DETAIL_BASE_URL;
+  if (laravelBase) {
+    const payload = object(await request(`/releases/${id}`, new URLSearchParams({ metadata: "1" }), signal, laravelBase));
+    const result = adaptCatalogueRelease(payload.data);
+    if (result.id !== id.toLowerCase()) throw new CatalogueError("Unexpected edition identifier");
+    return result;
+  }
   return adaptReleaseDetail(await request(`/release/${id}`, new URLSearchParams(), signal));
 }

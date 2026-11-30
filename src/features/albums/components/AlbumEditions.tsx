@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { RequestErrorState } from "../../../components/content-states";
 import { useAlbumReleases, useReleaseDetails } from "../../catalogue/hooks/useCatalogueQueries";
-import { MAX_RELEASE_OFFSET, RELEASE_PAGE_SIZE } from "../../catalogue/services/musicbrainz";
 import type { ReleaseSummary } from "../../../types/album";
 import { Tracklist } from "./Tracklist";
 
@@ -30,12 +29,14 @@ function EditionTracks({ id }: { id: string }) {
 }
 
 export function AlbumEditions({ groupId }: { groupId: string }) {
-  const [offset, setOffset] = useState(0);
+  const [offsets, setOffsets] = useState([0]);
+  const offset = offsets[offsets.length - 1];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const result = useAlbumReleases(groupId, offset);
   const items = result.data?.items ?? [];
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
-  function changePage(next: number) { setSelectedId(null); setOffset(next); }
+  function nextPage(next: number) { setSelectedId(null); setOffsets((history) => [...history, next]); }
+  function previousPage() { setSelectedId(null); setOffsets((history) => history.length > 1 ? history.slice(0, -1) : history); }
 
   return <section className="tracklist-section" aria-labelledby="edition-heading">
     <div className="detail-section-heading"><h2 id="edition-heading">Editions</h2>{result.data && <span>{result.data.total.toLocaleString("en-GB")} editions</span>}</div>
@@ -48,10 +49,10 @@ export function AlbumEditions({ groupId }: { groupId: string }) {
           {items.map((edition) => <option key={edition.id} value={edition.id}>{editionLabel(edition)}</option>)}
         </select>
       </label> : <p className="tracklist-unavailable">No editions found on this page.</p>}
-      {(offset > 0 || offset + RELEASE_PAGE_SIZE < result.data.total) && <div className="edition-pagination">
-        <button type="button" disabled={offset === 0} onClick={() => changePage(offset - RELEASE_PAGE_SIZE)}>Previous</button>
+      {(offset > 0 || result.data.nextOffset !== null) && <div className="edition-pagination">
+        <button type="button" disabled={offset === 0} onClick={previousPage}>Previous</button>
         <span>{items.length ? `${offset + 1}–${offset + items.length}` : "0"} of {result.data.total.toLocaleString("en-GB")}</span>
-        <button type="button" disabled={offset + RELEASE_PAGE_SIZE >= result.data.total || offset + RELEASE_PAGE_SIZE > MAX_RELEASE_OFFSET} onClick={() => changePage(offset + RELEASE_PAGE_SIZE)}>Next</button>
+        <button type="button" disabled={result.data.nextOffset === null} onClick={() => { if (result.data.nextOffset !== null) nextPage(result.data.nextOffset); }}>Next</button>
       </div>}
       {selected && <EditionTracks key={selected.id} id={selected.id} />}
     </>}

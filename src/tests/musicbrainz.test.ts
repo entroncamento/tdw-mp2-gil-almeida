@@ -23,6 +23,7 @@ const edition = {
 
 beforeEach(() => {
   vi.stubEnv("VITE_CATALOGUE_SEARCH_BASE_URL", "");
+  vi.stubEnv("VITE_CATALOGUE_DETAIL_BASE_URL", "");
 });
 
 afterEach(() => {
@@ -174,4 +175,124 @@ describe("Laravel catalogue search (opt-in)", () => {
     await expect(getAlbum(groupId)).resolves.toMatchObject({ album: { id: groupId } });
     expect(fetchMock.mock.calls[0][0]).toContain(`/api/musicbrainz/release-group/${groupId}`);
   });
+});
+
+const catalogueAlbum = {
+  mbid: groupId, title: "Test Album", first_release_date: "2007-10-10", primary_type: "Album",
+  artists: [{ credited_name: "Artist A", name: "Canonical A", join_phrase: " & ", position: 0 },
+    { credited_name: "Artist B", name: "Canonical B", join_phrase: "", position: 1 }],
+  genres: [{ name: "rock", vote_count: 21 }, { name: "art rock", vote_count: 10 }],
+};
+const catalogueRelease = {
+  mbid: releaseId, title: "Test Album", release_date: "2007", country: "GB", status: "Official",
+  media: [
+    { position: 1, format: "12\" Vinyl", tracks: [{ position: 1, number: "A1", title: "First", duration_ms: 240123, recording: { title: "Original", duration_ms: 239000 } }] },
+    { position: 2, format: "12\" Vinyl", tracks: [{ position: 1, number: "B1", title: "Second", duration_ms: null, recording: { title: "Second", duration_ms: 61000 } }, { position: 2, number: "B2", title: "Unknown duration", duration_ms: null, recording: { title: "Unknown duration", duration_ms: null } }] },
+  ],
+  labels: [{ label: { name: "Test Label" }, catalogue_number: "TEST01" }, { label: { name: "Test Label" }, catalogue_number: "TEST 01" }, { label: null, catalogue_number: "0003" }],
+};
+
+describe("Laravel catalogue details (opt-in)", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_CATALOGUE_DETAIL_BASE_URL", "/api/v1/catalogue");
+  });
+
+  it("maps album metadata, credited names and ordered genres and forwards cancellation", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ data: catalogueAlbum }));
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+    await expect(getAlbum(groupId, signal)).resolves.toEqual({
+      album: { id: groupId, title: "Test Album", artist: "Artist A & Artist B", year: 2007, catalogue: "" },
+      details: { type: "Album", genres: ["rock", "art rock"], relatedAlbumIds: [] },
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/catalogue/albums/${groupId}?metadata=1`);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal);
+  });
+
+  it("supports nullable album metadata and empty genres", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { ...catalogueAlbum, first_release_date: null, primary_type: null, genres: [] } })));
+    await expect(getAlbum(groupId)).resolves.toMatchObject({ album: { year: null }, details: { type: "Unknown", genres: [] } });
+  });
+
+  it("rejects unexpected album identifiers and missing relation arrays", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { ...catalogueAlbum, mbid: releaseId } })));
+    await expect(getAlbum(groupId)).rejects.toBeInstanceOf(CatalogueError);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { ...catalogueAlbum, genres: null } })));
+    await expect(getAlbum(groupId)).rejects.toBeInstanceOf(CatalogueError);
+  });
+
+  it("maps media, track lengths and catalogue numbers without losing unknown labels", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ data: catalogueRelease }));
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+    const detail = await getRelease(releaseId, signal);
+    expect(detail).toMatchObject({ id: releaseId, date: "2007", formats: ['12" Vinyl'], labels: ["Test Label"], catalogueNumbers: ["TEST01", "TEST 01", "0003"] });
+    expect(detail.media).toHaveLength(2);
+    expect(detail.media[0].tracks[0]).toMatchObject({ positionLabel: "A1", title: "First", durationMs: 240123, duration: "4:00" });
+    expect(detail.media[1].tracks[0]).toMatchObject({ durationMs: 61000, duration: "1:01" });
+    expect(detail.media[1].tracks[1].duration).toBeUndefined();
+    expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/catalogue/releases/${releaseId}?metadata=1`);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal);
+  });
+
+  it("rejects unexpected release identifiers and missing tracklists", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { ...catalogueRelease, mbid: groupId } })));
+    await expect(getRelease(releaseId)).rejects.toBeInstanceOf(CatalogueError);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { ...catalogueRelease, media: [{ position: 1 }] } })));
+    await expect(getRelease(releaseId)).rejects.toBeInstanceOf(CatalogueError);
+  });
+
+  it("uses the actual next offset for a short page and forwards cancellation", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ data: [edition], meta: { total: 40, offset: 5, limit: 25, next_offset: 6, source: "cache", stale: false } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+    await expect(getReleases(groupId, 5, signal)).resolves.toMatchObject({ total: 40, items: [{ id: releaseId }], nextOffset: 6 });
+    const [url, init] = fetchMock.mock.calls[0];
+    const parsed = new URL(url, "http://localhost");
+    expect(parsed.pathname).toBe(`/api/v1/catalogue/albums/${groupId}/releases`);
+    expect(parsed.searchParams.get("offset")).toBe("5");
+    expect(parsed.searchParams.get("limit")).toBe("25");
+    expect(init?.signal).toBe(signal);
+  });
+
+  it("handles final and empty pages and the maximum offset", async () => {
+    for (const [offset, total, data] of [[39, 40, [edition]], [0, 0, []], [10000, 10010, [edition]]] as const) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data, meta: { total, offset, limit: 25, next_offset: null } })));
+      await expect(getReleases(groupId, offset)).resolves.toMatchObject({ total, nextOffset: null });
+    }
+  });
+
+  it("rejects pagination that skips rows, repeats an offset or has the wrong limit", async () => {
+    for (const meta of [{ total: 40, offset: 5, limit: 25, next_offset: 30 }, { total: 40, offset: 5, limit: 25, next_offset: 5 }, { total: 40, offset: 5, limit: 10, next_offset: 6 }]) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: [edition], meta })));
+      await expect(getReleases(groupId, 5)).rejects.toBeInstanceOf(CatalogueError);
+    }
+  });
+
+  it("preserves safe API errors without retrying through Node", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ error: { code: "catalogue_unavailable", message: "Catalogue temporarily unavailable." } }, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getAlbum(groupId)).rejects.toMatchObject({ status: 503, message: "Catalogue temporarily unavailable." });
+    await expect(getRelease(releaseId)).rejects.toMatchObject({ status: 503 });
+    await expect(getReleases(groupId, 0)).rejects.toMatchObject({ status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not migrate search when only detail opt-in is enabled", async () => {
+    vi.stubEnv("VITE_MUSICBRAINZ_BASE_URL", "/api/musicbrainz");
+    const fetchMock = vi.fn(async (_url: string) => Response.json({ count: 1, "release-groups": [group] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await searchAlbums("Test Album", 1);
+    expect(fetchMock.mock.calls[0][0]).toContain("/api/musicbrainz/release-group?");
+  });
+});
+
+it("keeps edition browse and detail on Node without detail opt-in", async () => {
+  vi.stubEnv("VITE_MUSICBRAINZ_BASE_URL", "/api/musicbrainz");
+  const fetchMock = vi.fn(async (url: string) => Response.json(url.includes("/release?") ? { "release-count": 40, releases: [edition] } : edition));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(getReleases(groupId, 5)).resolves.toMatchObject({ total: 40, nextOffset: 6 });
+  await expect(getRelease(releaseId)).resolves.toMatchObject({ id: releaseId, labels: ["Test Label"] });
+  expect(fetchMock.mock.calls[0][0]).toContain("/api/musicbrainz/release?");
+  expect(fetchMock.mock.calls[1][0]).toContain(`/api/musicbrainz/release/${releaseId}`);
 });

@@ -7,7 +7,17 @@ export const MAX_CATALOGUE_PAGES = 1000;
 export const MUSICBRAINZ_PAGE_SIZE = 10;
 
 export class CatalogueError extends Error {
-  constructor(message: string, public readonly status?: number) { super(message); }
+  constructor(message: string, public readonly status?: number, public readonly retryAfterMs?: number) { super(message); }
+}
+
+// Only retry temporary Laravel responses that advertise a bounded delay.
+export function shouldRetryCatalogue(failureCount: number, error: unknown): boolean {
+  return failureCount < 1 && error instanceof CatalogueError && error.status === 503
+    && error.retryAfterMs !== undefined && error.retryAfterMs >= 0 && error.retryAfterMs <= 30_000;
+}
+
+export function catalogueRetryDelay(_attempt: number, error: unknown): number {
+  return error instanceof CatalogueError ? Math.max(1000, error.retryAfterMs ?? 0) + 250 : 1000;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -65,7 +75,10 @@ async function request(path: string, params: URLSearchParams, signal?: AbortSign
     const reason = typeof error === "string" ? error
       : error && typeof error === "object" && "message" in error && typeof error.message === "string"
         ? error.message : `HTTP ${response.status}`;
-    throw new CatalogueError(reason, response.status);
+    const retryAfter = baseUrl && response.status === 503 ? response.headers.get("Retry-After") : null;
+    const retryAfterMs = retryAfter !== null && /^\d+$/.test(retryAfter.trim())
+      ? Number(retryAfter) * 1000 : undefined;
+    throw new CatalogueError(reason, response.status, retryAfterMs);
   }
   return response.json();
 }

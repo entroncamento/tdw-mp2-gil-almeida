@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   adaptAlbumSearch, adaptReleaseGroup, adaptRelease, adaptReleasePage, adaptReleaseDetail,
   buildAlbumQuery, searchAlbums, getAlbum, getReleases, getRelease, CatalogueError,
+  shouldRetryCatalogue, catalogueRetryDelay,
 } from "../features/catalogue/services/musicbrainz";
 import { getCoverArtUrl } from "../features/catalogue/services/coverArt";
 
@@ -295,4 +296,32 @@ it("keeps edition browse and detail on Node without detail opt-in", async () => 
   await expect(getRelease(releaseId)).resolves.toMatchObject({ id: releaseId, labels: ["Test Label"] });
   expect(fetchMock.mock.calls[0][0]).toContain("/api/musicbrainz/release?");
   expect(fetchMock.mock.calls[1][0]).toContain(`/api/musicbrainz/release/${releaseId}`);
+});
+
+
+describe("Catalogue retry policy", () => {
+  it("reads the Laravel Retry-After header and allows only one retry", async () => {
+    vi.stubEnv("VITE_CATALOGUE_DETAIL_BASE_URL", "/api/v1/catalogue");
+    const fetchMock = vi.fn(async () => Response.json({}, { status: 503, headers: { "Retry-After": "8" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await getAlbum(groupId).catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ status: 503, retryAfterMs: 8000 });
+    expect(shouldRetryCatalogue(0, error)).toBe(true);
+    expect(shouldRetryCatalogue(1, error)).toBe(false);
+    expect(catalogueRetryDelay(0, error)).toBe(8250);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry permanent errors, unknown delays or delays above 30 seconds", () => {
+    for (const error of [new CatalogueError("missing", 404, 2000), new CatalogueError("busy", 503), new CatalogueError("busy", 503, 60_000), new CatalogueError("busy", 503, Infinity), new Error("network")]) {
+      expect(shouldRetryCatalogue(0, error)).toBe(false);
+    }
+  });
+
+  it("ignores legacy Node retry hints", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 503, headers: { "Retry-After": "2" } })));
+    const error = await getAlbum(groupId).catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ status: 503, retryAfterMs: undefined });
+    expect(shouldRetryCatalogue(0, error)).toBe(false);
+  });
 });

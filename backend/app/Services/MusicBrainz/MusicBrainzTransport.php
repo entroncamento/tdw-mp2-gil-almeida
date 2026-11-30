@@ -13,6 +13,8 @@ class MusicBrainzTransport
 
     public const NEXT_KEY = 'musicbrainz:transport:next:v1';
 
+    public const FAILURES_KEY = 'musicbrainz:transport:failures:v1';
+
     /** @param Closure(): Response $request */
     public function send(Closure $request): Response
     {
@@ -26,12 +28,16 @@ class MusicBrainzTransport
         $lease = $cache->lock(self::LOCK_KEY, 90);
 
         if (! $lease->get()) {
+            Log::info('musicbrainz.transport_busy');
+
             throw new MusicBrainzBusyException('MusicBrainz request slot is busy.');
         }
 
         $interval = max(0, (int) config('musicbrainz_transport.interval_ms', 1100));
         $backoff = max($interval, (int) config('musicbrainz_transport.backoff_ms', 2000));
         $budget = max(0, (int) config('musicbrainz_transport.max_wait_ms', 2500));
+        $cap = max($backoff, (int) config('musicbrainz_transport.max_backoff_ms', 60000));
+        $retention = max(1, (int) config('musicbrainz_transport.failure_retention_seconds', 300));
 
         try {
             $previous = null;
@@ -44,6 +50,8 @@ class MusicBrainzTransport
                     if ($previous !== null) {
                         return $previous;
                     }
+
+                    Log::info('musicbrainz.cooldown_active', ['remaining_ms' => $wait]);
 
                     throw new MusicBrainzBusyException('MusicBrainz shared cooldown is active.');
                 }
@@ -61,15 +69,26 @@ class MusicBrainzTransport
                 }
 
                 if (! in_array($response->status(), [429, 503], true)) {
+                    if ($response->successful()) {
+                        $cache->forget(self::FAILURES_KEY);
+                    }
+
                     return $response;
                 }
 
-                $delay = max($backoff / 1000, $this->retryAfterSeconds($response));
+                // The global transport lease serializes updates to the failure streak.
+                $failures = min(16, max(0, (int) $cache->get(self::FAILURES_KEY, 0)) + 1);
+                $delay = max(
+                    min($cap, $backoff * (2 ** ($failures - 1))) / 1000,
+                    $this->retryAfterSeconds($response),
+                );
+                $cache->put(self::FAILURES_KEY, $failures, max($retention, (int) ceil($delay) + 5));
                 $this->schedule($cache, $delay);
 
                 Log::warning('musicbrainz.upstream_throttled', [
                     'status' => $response->status(),
                     'attempt' => $attempt,
+                    'consecutive_failures' => $failures,
                     'cooldown_seconds' => $delay,
                 ]);
 
@@ -85,6 +104,16 @@ class MusicBrainzTransport
     private function schedule($cache, float $seconds): void
     {
         $cache->put(self::NEXT_KEY, microtime(true) + $seconds, max(1, (int) ceil($seconds) + 5));
+    }
+
+    public function retryAfterHint(?Response $response = null): int
+    {
+        $remaining = config('musicbrainz_transport.enabled')
+            ? max(0, (float) Cache::store('database')->get(self::NEXT_KEY, 0) - microtime(true))
+            : 0;
+        $upstream = $response === null ? 0 : $this->retryAfterSeconds($response);
+
+        return (int) ceil(max(2, $remaining, $upstream));
     }
 
     private function retryAfterSeconds(Response $response): float

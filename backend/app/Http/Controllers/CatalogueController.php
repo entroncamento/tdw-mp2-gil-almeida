@@ -6,11 +6,15 @@ use App\Http\Resources\AlbumResource;
 use App\Http\Resources\ReleaseResource;
 use App\Services\Catalogue\CatalogueSearchService;
 use App\Services\Catalogue\CatalogueService;
+use App\Services\MusicBrainz\MusicBrainzBusyException;
+use App\Services\MusicBrainz\MusicBrainzTransport;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -140,8 +144,14 @@ class CatalogueController extends Controller
     {
         try {
             return $operation();
+        } catch (MusicBrainzBusyException $exception) {
+            Log::info('catalogue.busy', ['reason' => $exception->getMessage()]);
+
+            return $this->unavailable();
         } catch (ConnectionException $exception) {
-            return $this->error('catalogue_unavailable', 'Catalogue temporarily unavailable.', 503);
+            Log::warning('catalogue.connection_failure');
+
+            return $this->unavailable();
         } catch (RequestException $exception) {
             $status = $exception->response->status();
 
@@ -150,7 +160,9 @@ class CatalogueController extends Controller
             }
 
             if ($status === 429 || $status >= 500) {
-                return $this->error('catalogue_unavailable', 'Catalogue temporarily unavailable.', 503);
+                Log::warning('catalogue.upstream_unavailable', ['status' => $status]);
+
+                return $this->unavailable($exception->response);
             }
 
             return $this->error('upstream_error', 'Catalogue provider request failed.', 502);
@@ -160,6 +172,13 @@ class CatalogueController extends Controller
 
             return $this->error('upstream_error', 'Catalogue provider returned invalid data.', 502);
         }
+    }
+
+    private function unavailable(?Response $upstream = null): JsonResponse
+    {
+        return $this->error('catalogue_unavailable', 'Catalogue temporarily unavailable.', 503)
+            ->header('Retry-After', (string) app(MusicBrainzTransport::class)->retryAfterHint($upstream))
+            ->header('Cache-Control', 'no-store');
     }
 
     private function error(string $code, string $message, int $status): JsonResponse

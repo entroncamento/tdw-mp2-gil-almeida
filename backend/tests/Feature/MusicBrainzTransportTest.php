@@ -116,6 +116,49 @@ class MusicBrainzTransportTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_consecutive_failures_increase_cooldown_and_success_resets_it(): void
+    {
+        config(['musicbrainz_transport.backoff_ms' => 2000]);
+        $cache = Cache::store('database');
+        Http::fakeSequence()->pushStatus(503)->pushStatus(429)->pushStatus(200)->pushStatus(503);
+
+        foreach ([2, 4] as $expected) {
+            $before = microtime(true);
+            $this->assertContains($this->send()->status(), [429, 503]);
+            $this->assertGreaterThanOrEqual($before + $expected, $cache->get(MusicBrainzTransport::NEXT_KEY));
+            $this->assertLessThanOrEqual(microtime(true) + $expected, $cache->get(MusicBrainzTransport::NEXT_KEY));
+            // Simulate expiration of the waiting window without sleeping.
+            $cache->forget(MusicBrainzTransport::NEXT_KEY);
+        }
+
+        $this->assertSame(200, $this->send()->status());
+        $this->assertNull($cache->get(MusicBrainzTransport::FAILURES_KEY));
+        $cache->forget(MusicBrainzTransport::NEXT_KEY);
+        $this->assertSame(503, $this->send()->status());
+        $this->assertSame(1, $cache->get(MusicBrainzTransport::FAILURES_KEY));
+        Http::assertSentCount(4);
+    }
+
+    public function test_progressive_backoff_is_capped_but_upstream_retry_after_is_not(): void
+    {
+        config([
+            'musicbrainz_transport.backoff_ms' => 2000,
+            'musicbrainz_transport.max_backoff_ms' => 5000,
+        ]);
+        $cache = Cache::store('database');
+        $cache->put(MusicBrainzTransport::FAILURES_KEY, 5, 300);
+        Http::fakeSequence()->pushStatus(503)->push([], 503, ['Retry-After' => '60']);
+
+        $before = microtime(true);
+        $this->assertSame(503, $this->send()->status());
+        $this->assertGreaterThanOrEqual($before + 5, $cache->get(MusicBrainzTransport::NEXT_KEY));
+        $this->assertLessThanOrEqual(microtime(true) + 5, $cache->get(MusicBrainzTransport::NEXT_KEY));
+        $cache->forget(MusicBrainzTransport::NEXT_KEY);
+        $this->assertSame(503, $this->send()->status());
+        $this->assertGreaterThanOrEqual(59, app(MusicBrainzTransport::class)->retryAfterHint());
+        Http::assertSentCount(2);
+    }
+
     public function test_all_three_client_methods_share_transport(): void
     {
         $mbid = '11111111-1111-4111-8111-111111111111';

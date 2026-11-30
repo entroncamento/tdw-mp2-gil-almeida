@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\MusicBrainz\AlbumImporter;
+use App\Services\MusicBrainz\MusicBrainzTransport;
 use App\Services\MusicBrainz\ReleaseImporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -146,11 +147,32 @@ class CatalogueApiTest extends TestCase
     {
         Http::fake([self::URL.'/release-group/*' => Http::response(['error' => 'private upstream detail'], 503)]);
         $this->getJson(self::API.'/albums/'.self::ALBUM)->assertStatus(503)
+            ->assertHeader('Retry-After', '2')
             ->assertExactJson(['error' => [
                 'code' => 'catalogue_unavailable',
                 'message' => 'Catalogue temporarily unavailable.',
             ]]);
         $this->assertDatabaseCount('albums', 0);
+    }
+
+    public function test_upstream_retry_after_is_forwarded_on_unavailable(): void
+    {
+        Http::fake([self::URL.'/release-group/*' => Http::response([], 429, ['Retry-After' => '120'])]);
+        $response = $this->getJson(self::API.'/albums/'.self::ALBUM)->assertStatus(503)
+            ->assertHeader('Retry-After', '120');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        Http::assertSentCount(1);
+    }
+
+    public function test_shared_cooldown_returns_retry_hint_without_http(): void
+    {
+        config(['musicbrainz_transport.enabled' => true]);
+        Cache::store('database')->put(MusicBrainzTransport::NEXT_KEY, microtime(true) + 60, 65);
+        Http::fake();
+
+        $response = $this->getJson(self::API.'/albums/'.self::ALBUM)->assertStatus(503);
+        $this->assertGreaterThanOrEqual(55, (int) $response->headers->get('Retry-After'));
+        Http::assertNothingSent();
     }
 
     public function test_stale_album_is_served_when_provider_fails(): void

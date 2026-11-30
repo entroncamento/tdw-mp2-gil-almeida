@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   adaptAlbumSearch, adaptReleaseGroup, adaptRelease, adaptReleasePage, adaptReleaseDetail,
   buildAlbumQuery, searchAlbums, getAlbum, getReleases, getRelease, CatalogueError,
@@ -20,6 +20,10 @@ const edition = {
   ],
   "label-info": [{ label: { name: "Test Label" }, "catalog-number": "TEST01" }, { label: { name: "Test Label" }, "catalog-number": "TEST01" }],
 };
+
+beforeEach(() => {
+  vi.stubEnv("VITE_CATALOGUE_SEARCH_BASE_URL", "");
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -117,5 +121,57 @@ describe("Catalogue HTTP service (mocked transport)", () => {
     await expect(getReleases(groupId, -1)).rejects.toBeInstanceOf(CatalogueError);
     await expect(getRelease("invalid")).rejects.toBeInstanceOf(CatalogueError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Laravel catalogue search (opt-in)", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_CATALOGUE_SEARCH_BASE_URL", "/api/v1/catalogue");
+  });
+
+  it("preserves scope, pagination, mapping and cancellation", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({
+      data: [group], meta: { total: 51, limit: 10, offset: 10, source: "cache", stale: false },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+    await expect(searchAlbums("Artist A", 2, signal, "all")).resolves.toMatchObject({
+      total: 51, items: [{ id: groupId, artist: "Artist A & Artist B" }],
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    const parsed = new URL(url, "http://localhost");
+    expect(parsed.pathname).toBe("/api/v1/catalogue/search");
+    expect(parsed.searchParams.get("limit")).toBe("10");
+    expect(parsed.searchParams.get("offset")).toBe("10");
+    expect(parsed.searchParams.get("query")).toContain('artist:"Artist A"^4');
+    expect(parsed.searchParams.get("query")).not.toContain("secondarytype:");
+    expect(init?.signal).toBe(signal);
+  });
+
+  it("preserves nested API errors and does not retry through Node", async () => {
+    const fetchMock = vi.fn(async () => Response.json({
+      error: { code: "catalogue_unavailable", message: "Catalogue temporarily unavailable." },
+    }, { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(searchAlbums("Radiohead", 1)).rejects.toMatchObject({
+      status: 503, message: "Catalogue temporarily unavailable.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed or mismatched pagination", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      data: [group], meta: { total: 51, limit: 10, offset: 20 },
+    })));
+    await expect(searchAlbums("Radiohead", 1)).rejects.toBeInstanceOf(CatalogueError);
+  });
+
+  it("keeps album detail on the existing proxy", async () => {
+    vi.stubEnv("VITE_MUSICBRAINZ_BASE_URL", "/api/musicbrainz");
+    const fetchMock = vi.fn(async (_url: string) => Response.json(group));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getAlbum(groupId)).resolves.toMatchObject({ album: { id: groupId } });
+    expect(fetchMock.mock.calls[0][0]).toContain(`/api/musicbrainz/release-group/${groupId}`);
   });
 });

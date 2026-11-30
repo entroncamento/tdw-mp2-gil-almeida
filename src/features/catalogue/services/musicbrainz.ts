@@ -56,12 +56,15 @@ export function adaptAlbumSearch(value: unknown) {
   return { items: row["release-groups"].map((group: unknown) => adaptReleaseGroup(group).album), total };
 }
 
-async function request(path: string, params: URLSearchParams, signal?: AbortSignal): Promise<unknown> {
-  const base = (import.meta.env.VITE_MUSICBRAINZ_BASE_URL || "/api/musicbrainz").replace(/\/$/, "");
+async function request(path: string, params: URLSearchParams, signal?: AbortSignal, baseUrl?: string): Promise<unknown> {
+  const base = (baseUrl || import.meta.env.VITE_MUSICBRAINZ_BASE_URL || "/api/musicbrainz").replace(/\/$/, "");
   const response = await fetch(`${base}${path}?${params}`, { signal, headers: { Accept: "application/json" } });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null);
-    const reason = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string" ? payload.error : `HTTP ${response.status}`;
+    const error = payload && typeof payload === "object" && "error" in payload ? payload.error : undefined;
+    const reason = typeof error === "string" ? error
+      : error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message : `HTTP ${response.status}`;
     throw new CatalogueError(reason, response.status);
   }
   return response.json();
@@ -70,6 +73,16 @@ async function request(path: string, params: URLSearchParams, signal?: AbortSign
 export async function searchAlbums(query: string, page: number, signal?: AbortSignal, scope: AlbumScope = "main") {
   if (!Number.isInteger(page) || page < 1 || page > MAX_CATALOGUE_PAGES) throw new CatalogueError("Invalid page");
   const params = new URLSearchParams({ query: buildAlbumQuery(query, scope), offset: String((page - 1) * MUSICBRAINZ_PAGE_SIZE) });
+  const laravelBase = import.meta.env.VITE_CATALOGUE_SEARCH_BASE_URL;
+  if (laravelBase) {
+    params.set("limit", String(MUSICBRAINZ_PAGE_SIZE));
+    const payload = object(await request("/search", params, signal, laravelBase));
+    const meta = object(payload.meta);
+    if (meta.offset !== (page - 1) * MUSICBRAINZ_PAGE_SIZE || meta.limit !== MUSICBRAINZ_PAGE_SIZE) {
+      throw new CatalogueError("Invalid catalogue pagination");
+    }
+    return adaptAlbumSearch({ count: meta.total, "release-groups": payload.data });
+  }
   return adaptAlbumSearch(await request("/release-group", params, signal));
 }
 

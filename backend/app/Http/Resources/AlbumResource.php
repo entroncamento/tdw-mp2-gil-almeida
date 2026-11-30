@@ -16,6 +16,11 @@ class AlbumResource extends JsonResource
             'primary_type' => $this->primary_type,
             'secondary_types' => $this->secondary_types ?? [],
             'last_synced_at' => $this->last_synced_at?->toIso8601String(),
+            'genres_synced_at' => $this->genres_synced_at?->toIso8601String(),
+            'genres' => $this->whenLoaded('genres', fn () => $this->genres->map(fn ($genre) => [
+                'name' => $genre->name,
+                'vote_count' => (int) $genre->pivot->vote_count,
+            ])->values()->all()),
             'artists' => $this->whenLoaded('artists', fn () => $this->artists->map(fn ($artist) => [
                 'mbid' => $artist->musicbrainz_id,
                 'name' => $artist->name,

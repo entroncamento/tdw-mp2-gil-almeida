@@ -11,6 +11,12 @@ class Release extends Model
 {
     use HasFactory;
 
+    public function labelEntries(): HasMany
+    {
+        return $this->hasMany(ReleaseLabel::class)
+            ->orderBy('position');
+    }
+
     protected $fillable = [
         'album_id',
         'musicbrainz_id',
@@ -27,6 +33,7 @@ class Release extends Model
     {
         return [
             'last_synced_at' => 'datetime',
+            'labels_synced_at' => 'datetime',
         ];
     }
 

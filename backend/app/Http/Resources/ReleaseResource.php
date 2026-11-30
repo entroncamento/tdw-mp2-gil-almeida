@@ -18,6 +18,15 @@ class ReleaseResource extends JsonResource
             'status' => $this->status,
             'disambiguation' => $this->disambiguation,
             'last_synced_at' => $this->last_synced_at?->toIso8601String(),
+            'labels_synced_at' => $this->labels_synced_at?->toIso8601String(),
+            'labels' => $this->whenLoaded('labelEntries', fn () => $this->labelEntries->map(fn ($entry) => [
+                'position' => (int) $entry->position,
+                'catalogue_number' => $entry->catalogue_number,
+                'label' => $entry->label === null ? null : [
+                    'mbid' => $entry->label->musicbrainz_id,
+                    'name' => $entry->label->name,
+                ],
+            ])->values()->all()),
             'album' => new AlbumResource($this->whenLoaded('album')),
             'media' => $this->whenLoaded('media', fn () => $this->media->map(fn ($medium) => [
                 'position' => $medium->position,

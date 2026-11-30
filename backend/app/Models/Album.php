@@ -11,6 +11,14 @@ class Album extends Model
 {
     use HasFactory;
 
+    public function genres(): BelongsToMany
+    {
+        return $this->belongsToMany(Genre::class, 'album_genres')
+            ->withPivot('vote_count')
+            ->orderByPivot('vote_count', 'desc')
+            ->orderBy('genres.name');
+    }
+
     protected $fillable = [
         'musicbrainz_id',
         'title',
@@ -25,6 +33,7 @@ class Album extends Model
         return [
             'secondary_types' => 'array',
             'last_synced_at' => 'datetime',
+            'genres_synced_at' => 'datetime',
         ];
     }
 

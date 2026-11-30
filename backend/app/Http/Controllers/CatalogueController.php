@@ -17,26 +17,46 @@ use Illuminate\Validation\ValidationException;
 
 class CatalogueController extends Controller
 {
-    public function album(string $mbid, CatalogueService $catalogue): JsonResponse
+    public function album(string $mbid, Request $request, CatalogueService $catalogue): JsonResponse
     {
         if (! Str::isUuid($mbid)) {
             return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
         }
 
+        $validator = Validator::make($request->query(), [
+            'metadata' => ['sometimes', 'required', 'in:0,1'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('invalid_metadata', 'Invalid metadata parameter.', 422);
+        }
+
+        $refreshMetadata = (string) ($validator->validated()['metadata'] ?? '0') === '1';
+
         return $this->resolve(
-            fn () => (new AlbumResource($catalogue->album($mbid)))->response(),
+            fn () => (new AlbumResource($catalogue->album($mbid, $refreshMetadata)))->response(),
             true,
         );
     }
 
-    public function release(string $mbid, CatalogueService $catalogue): JsonResponse
+    public function release(string $mbid, Request $request, CatalogueService $catalogue): JsonResponse
     {
         if (! Str::isUuid($mbid)) {
             return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
         }
 
+        $validator = Validator::make($request->query(), [
+            'metadata' => ['sometimes', 'required', 'in:0,1'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('invalid_metadata', 'Invalid metadata parameter.', 422);
+        }
+
+        $refreshMetadata = (string) ($validator->validated()['metadata'] ?? '0') === '1';
+
         return $this->resolve(
-            fn () => (new ReleaseResource($catalogue->release($mbid)))->response(),
+            fn () => (new ReleaseResource($catalogue->release($mbid, $refreshMetadata)))->response(),
             true,
         );
     }

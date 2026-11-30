@@ -24,7 +24,7 @@ class CatalogueService
         private readonly ReleaseImporter $releaseImporter,
     ) {}
 
-    public function album(string $mbid): Album
+    public function album(string $mbid, bool $refreshMetadata = false): Album
     {
         $mbid = $this->normalizeMbid($mbid);
 
@@ -32,13 +32,14 @@ class CatalogueService
             fn () => Album::where('musicbrainz_id', $mbid)->first(),
             fn () => $this->client->releaseGroup($mbid),
             fn (array $payload) => $this->albumImporter->import($payload),
-            ['artists'],
+            ['artists', 'genres'],
             'album',
             $mbid,
+            $refreshMetadata ? 'genres_synced_at' : null,
         );
     }
 
-    public function release(string $mbid): Release
+    public function release(string $mbid, bool $refreshMetadata = false): Release
     {
         $mbid = $this->normalizeMbid($mbid);
 
@@ -46,9 +47,10 @@ class CatalogueService
             fn () => Release::where('musicbrainz_id', $mbid)->first(),
             fn () => $this->client->release($mbid),
             fn (array $payload) => $this->releaseImporter->import($payload),
-            ['album.artists', 'media.tracks.recording'],
+            ['album.artists', 'album.genres', 'media.tracks.recording', 'labelEntries.label'],
             'release',
             $mbid,
+            $refreshMetadata ? 'labels_synced_at' : null,
         );
     }
 
@@ -68,12 +70,13 @@ class CatalogueService
         array $relations,
         string $entity,
         string $mbid,
+        ?string $metadataTimestamp,
     ): Album|Release {
         $ttl = max(1, (int) config('catalogue.ttl_seconds', 86400));
 
         $local = $lookup();
 
-        if ($local?->last_synced_at?->gt(now()->subSeconds($ttl))) {
+        if ($this->isFresh($local, $ttl, $metadataTimestamp)) {
             return $local->load($relations);
         }
 
@@ -85,7 +88,7 @@ class CatalogueService
             // Another worker may already have published a newer version.
             $local = $lookup();
 
-            if ($local?->last_synced_at?->gt(now()->subSeconds($ttl))) {
+            if ($this->isFresh($local, $ttl, $metadataTimestamp)) {
                 return $local->load($relations);
             }
 
@@ -97,7 +100,7 @@ class CatalogueService
             // Double-check after acquiring the lock: never use the initial snapshot.
             $local = $lookup();
 
-            if ($local?->last_synced_at?->gt(now()->subSeconds($ttl))) {
+            if ($this->isFresh($local, $ttl, $metadataTimestamp)) {
                 return $local->load($relations);
             }
 
@@ -108,10 +111,19 @@ class CatalogueService
             }
 
             // Hold the lock until the import transaction has committed.
-            return $import($payload);
+            return $import($payload)->load($relations);
         } finally {
             $lock->release();
         }
+    }
+
+    private function isFresh(Album|Release|null $local, int $ttl, ?string $metadataTimestamp): bool
+    {
+        $cutoff = now()->subSeconds($ttl);
+
+        return $local !== null
+            && $local->last_synced_at?->gt($cutoff)
+            && ($metadataTimestamp === null || $local->{$metadataTimestamp}?->gt($cutoff));
     }
 
     private function fallback(

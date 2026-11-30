@@ -77,6 +77,45 @@ class CatalogueController extends Controller
         });
     }
 
+    public function releases(string $mbid, Request $request, CatalogueSearchService $catalogue): JsonResponse
+    {
+        if (! Str::isUuid($mbid)) {
+            return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
+        }
+
+        $validator = Validator::make($request->query(), [
+            'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
+            'offset' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('invalid_browse', 'Invalid release browse parameters.', 422);
+        }
+
+        $input = $validator->validated();
+
+        return $this->resolve(function () use ($catalogue, $input, $mbid) {
+            $limit = (int) ($input['limit'] ?? 25);
+            $offset = (int) ($input['offset'] ?? 0);
+            $result = $catalogue->releases($mbid, $limit, $offset);
+            $items = $result['data']['releases'];
+            $total = $result['data']['release-count'];
+            $next = $offset + count($items);
+
+            return response()->json([
+                'data' => $items,
+                'meta' => [
+                    'total' => $total,
+                    'offset' => $offset,
+                    'limit' => $limit,
+                    'next_offset' => $items !== [] && $next < $total && $next <= 10000 ? $next : null,
+                    'source' => $result['source'],
+                    'stale' => $result['stale'],
+                ],
+            ]);
+        }, true);
+    }
+
     private function resolve(Closure $operation, bool $isDetail = false): JsonResponse
     {
         try {

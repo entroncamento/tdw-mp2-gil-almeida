@@ -4,10 +4,12 @@ namespace App\Services\Catalogue;
 
 use App\Services\MusicBrainz\MusicBrainzBusyException;
 use App\Services\MusicBrainz\MusicBrainzSearchClient;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class CatalogueSearchService
@@ -35,6 +37,26 @@ class CatalogueSearchService
             $query, $limit, $offset,
         ], JSON_THROW_ON_ERROR));
 
+        return $this->cachedPage($key, fn () => $this->client->releaseGroups($query, $limit, $offset));
+    }
+
+    /** @return array{data: array, source: string, stale: bool} */
+    public function releases(string $mbid, int $limit = 25, int $offset = 0): array
+    {
+        if (! Str::isUuid($mbid) || $limit < 1 || $limit > 100 || $offset < 0 || $offset > 10000) {
+            throw new InvalidArgumentException('Invalid release browse parameters.');
+        }
+
+        $mbid = strtolower($mbid);
+        $key = 'catalogue:browse:release:v1:'.hash('sha256', json_encode([
+            $mbid, $limit, $offset,
+        ], JSON_THROW_ON_ERROR));
+
+        return $this->cachedPage($key, fn () => $this->client->releases($mbid, $limit, $offset));
+    }
+
+    private function cachedPage(string $key, Closure $fetch): array
+    {
         $ttl = max(1, (int) config('catalogue_search.ttl_seconds'));
         $retention = max($ttl, (int) config('catalogue_search.retention_seconds'));
 
@@ -68,7 +90,7 @@ class CatalogueSearchService
             }
 
             try {
-                $payload = $this->client->releaseGroups($query, $limit, $offset);
+                $payload = $fetch();
             } catch (ConnectionException|RequestException $exception) {
                 return $this->fallback($entry, $key, $retention, $exception);
             }

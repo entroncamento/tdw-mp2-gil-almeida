@@ -4,6 +4,7 @@ namespace App\Services\MusicBrainz;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class MusicBrainzSearchClient
@@ -19,9 +20,7 @@ class MusicBrainzSearchClient
         $payload = app(MusicBrainzTransport::class)->send(
             fn () => Http::baseUrl(config('services.musicbrainz.base_url'))
                 ->acceptJson()
-                ->withHeaders([
-                    'User-Agent' => "Rotation/0.1.0 ($contact)",
-                ])
+                ->withHeaders(['User-Agent' => "Rotation/0.1.0 ($contact)"])
                 ->connectTimeout(5)
                 ->timeout(config('services.musicbrainz.timeout'))
                 ->get('/release-group', [
@@ -50,6 +49,63 @@ class MusicBrainzSearchClient
                 || ! is_string($group['title'] ?? null)) {
                 throw new RuntimeException('Invalid MusicBrainz search result.');
             }
+        }
+
+        return $payload;
+    }
+
+    public function releases(string $mbid, int $limit, int $offset): array
+    {
+        $contact = config('services.musicbrainz.contact');
+
+        if (! is_string($contact) || trim($contact) === '') {
+            throw new RuntimeException('MusicBrainz contact is missing.');
+        }
+
+        $payload = app(MusicBrainzTransport::class)->send(
+            fn () => Http::baseUrl(config('services.musicbrainz.base_url'))
+                ->acceptJson()
+                ->withHeaders(['User-Agent' => "Rotation/0.1.0 ($contact)"])
+                ->connectTimeout(5)
+                ->timeout(config('services.musicbrainz.timeout'))
+                ->get('/release', [
+                    'release-group' => $mbid,
+                    'fmt' => 'json',
+                    'limit' => $limit,
+                    'offset' => $offset,
+                    'inc' => 'media',
+                ])
+        )->throw()->json();
+
+        if (! is_array($payload)
+            || ! is_int($payload['release-count'] ?? null)
+            || $payload['release-count'] < 0
+            || ($payload['release-offset'] ?? null) !== $offset
+            || ! is_array($payload['releases'] ?? null)
+            || ! array_is_list($payload['releases'])
+            || count($payload['releases']) > $limit
+            || count($payload['releases']) > max(0, $payload['release-count'] - $offset)
+            || ($payload['releases'] === [] && $offset < $payload['release-count'])) {
+            throw ValidationException::withMessages([
+                'releases' => 'Invalid MusicBrainz release browse response.',
+            ]);
+        }
+
+        $ids = [];
+
+        foreach ($payload['releases'] as $release) {
+            if (! is_array($release)
+                || ! is_string($release['id'] ?? null)
+                || ! Str::isUuid($release['id'])
+                || ! is_string($release['title'] ?? null)
+                || trim($release['title']) === ''
+                || isset($ids[strtolower($release['id'])])) {
+                throw ValidationException::withMessages([
+                    'releases' => 'Invalid MusicBrainz release browse item.',
+                ]);
+            }
+
+            $ids[strtolower($release['id'])] = true;
         }
 
         return $payload;

@@ -14,6 +14,12 @@ return [
     |
     */
 
+    'musicbrainz' => [
+        'base_url' => 'https://musicbrainz.org/ws/2',
+        'contact' => env('MUSICBRAINZ_CONTACT'),
+        'timeout' => 15,
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

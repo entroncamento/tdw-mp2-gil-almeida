@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Services\MusicBrainz;
+
+use Closure;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
+class MusicBrainzTransport
+{
+    public const LOCK_KEY = 'musicbrainz:transport:lock:v1';
+
+    public const NEXT_KEY = 'musicbrainz:transport:next:v1';
+
+    /** @param Closure(): Response $request */
+    public function send(Closure $request): Response
+    {
+        if (! config('musicbrainz_transport.enabled')) {
+            return $request();
+        }
+
+        // Shared across PHP processes using the same PostgreSQL cache store.
+        $cache = Cache::store('database');
+        // Two 15-second requests and bounded waiting fit comfortably in this lease.
+        $lease = $cache->lock(self::LOCK_KEY, 90);
+
+        if (! $lease->get()) {
+            throw new MusicBrainzBusyException('MusicBrainz request slot is busy.');
+        }
+
+        $interval = max(0, (int) config('musicbrainz_transport.interval_ms', 1100));
+        $backoff = max($interval, (int) config('musicbrainz_transport.backoff_ms', 2000));
+        $budget = max(0, (int) config('musicbrainz_transport.max_wait_ms', 2500));
+
+        try {
+            $previous = null;
+
+            for ($attempt = 1; $attempt <= 2; $attempt++) {
+                $wait = max(0, (int) ceil(((float) $cache->get(self::NEXT_KEY, 0) - microtime(true)) * 1000));
+
+                if ($wait > $budget) {
+                    // Keep the original upstream status and Retry-After on a skipped retry.
+                    if ($previous !== null) {
+                        return $previous;
+                    }
+
+                    throw new MusicBrainzBusyException('MusicBrainz shared cooldown is active.');
+                }
+
+                if ($wait > 0) {
+                    usleep($wait * 1000);
+                    $budget -= $wait;
+                }
+
+                try {
+                    $response = $request();
+                } finally {
+                    // A connection failure must also respect the minimum interval.
+                    $this->schedule($cache, $interval / 1000);
+                }
+
+                if (! in_array($response->status(), [429, 503], true)) {
+                    return $response;
+                }
+
+                $delay = max($backoff / 1000, $this->retryAfterSeconds($response));
+                $this->schedule($cache, $delay);
+
+                Log::warning('musicbrainz.upstream_throttled', [
+                    'status' => $response->status(),
+                    'attempt' => $attempt,
+                    'cooldown_seconds' => $delay,
+                ]);
+
+                $previous = $response;
+            }
+
+            return $previous;
+        } finally {
+            $lease->release();
+        }
+    }
+
+    private function schedule($cache, float $seconds): void
+    {
+        $cache->put(self::NEXT_KEY, microtime(true) + $seconds, max(1, (int) ceil($seconds) + 5));
+    }
+
+    private function retryAfterSeconds(Response $response): float
+    {
+        $header = trim((string) $response->header('Retry-After'));
+
+        if ($header === '') {
+            return 0;
+        }
+
+        if (ctype_digit($header)) {
+            // Avoid integer overflow from invalid/unreasonably large header values.
+            return min((float) $header, 31536000);
+        }
+
+        $date = strtotime($header);
+
+        return $date === false ? 0 : min(31536000, max(0, $date - microtime(true)));
+    }
+}

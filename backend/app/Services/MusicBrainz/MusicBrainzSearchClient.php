@@ -16,19 +16,21 @@ class MusicBrainzSearchClient
             throw new RuntimeException('MusicBrainz contact is missing.');
         }
 
-        $payload = Http::baseUrl(config('services.musicbrainz.base_url'))
-            ->acceptJson()
-            ->withHeaders(['User-Agent' => "Rotation/0.1.0 ($contact)"])
-            ->connectTimeout(5)
-            ->timeout(config('services.musicbrainz.timeout'))
-            ->get('/release-group', [
-                'query' => $query,
-                'fmt' => 'json',
-                'limit' => $limit,
-                'offset' => $offset,
-            ])
-            ->throw()
-            ->json();
+        $payload = app(MusicBrainzTransport::class)->send(
+            fn () => Http::baseUrl(config('services.musicbrainz.base_url'))
+                ->acceptJson()
+                ->withHeaders([
+                    'User-Agent' => "Rotation/0.1.0 ($contact)",
+                ])
+                ->connectTimeout(5)
+                ->timeout(config('services.musicbrainz.timeout'))
+                ->get('/release-group', [
+                    'query' => $query,
+                    'fmt' => 'json',
+                    'limit' => $limit,
+                    'offset' => $offset,
+                ])
+        )->throw()->json();
 
         if (! is_array($payload)
             || ! is_int($payload['count'] ?? null)

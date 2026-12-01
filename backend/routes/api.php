@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogueController;
+use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\LibraryActivityController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
@@ -35,4 +36,10 @@ Route::prefix('v1/library')->middleware(['web', 'auth:sanctum'])->group(function
     Route::get('/ratings/{mbid}', [LibraryActivityController::class, 'showRating']);
     Route::put('/ratings/{mbid}', [LibraryActivityController::class, 'storeRating'])->middleware('throttle:library-write');
     Route::delete('/ratings/{mbid}', [LibraryActivityController::class, 'deleteRating'])->middleware('throttle:library-write');
+
+    Route::get('/collection', [CollectionController::class, 'index']);
+    Route::post('/collection/releases/{mbid}', [CollectionController::class, 'store'])->middleware('throttle:library-write');
+    Route::get('/collection/{item}', [CollectionController::class, 'show'])->where('item', '[1-9][0-9]{0,17}');
+    Route::patch('/collection/{item}', [CollectionController::class, 'update'])->where('item', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::delete('/collection/{item}', [CollectionController::class, 'destroy'])->where('item', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
 });

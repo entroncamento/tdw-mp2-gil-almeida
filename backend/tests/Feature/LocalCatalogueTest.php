@@ -81,6 +81,69 @@ class LocalCatalogueTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_misspelled_title_and_artist_are_searchable(): void
+    {
+        $album = Album::factory()->create(['title' => 'Around the Fur']);
+        $artist = Artist::factory()->create(['name' => 'Deftones']);
+        $album->artists()->attach($artist->id, ['position' => 0, 'credited_name' => 'Deftones', 'join_phrase' => '']);
+        Album::factory()->create(['title' => 'Unknown Pleasures']);
+
+        foreach (['deftons', 'around the fr'] as $term) {
+            $this->getJson(self::API.'?'.http_build_query(['query' => $term]))
+                ->assertOk()->assertJsonPath('data.0.id', $album->musicbrainz_id);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_exact_title_ranks_above_partial_and_artist_matches(): void
+    {
+        Album::factory()->create(['title' => 'Radiohead Live']);
+        $artistAlbum = Album::factory()->create(['title' => 'A Different Album']);
+        $artist = Artist::factory()->create(['name' => 'Radiohead']);
+        $artistAlbum->artists()->attach($artist->id, ['position' => 0, 'credited_name' => 'Radiohead', 'join_phrase' => '']);
+        $exact = Album::factory()->create(['title' => 'Radiohead']);
+
+        $this->getJson(self::API.'?query=radiohead&limit=1')
+            ->assertOk()->assertJsonPath('meta.total', 3)->assertJsonPath('data.0.id', $exact->musicbrainz_id);
+        $this->getJson(self::API.'?query=radiohead&limit=1&offset=1')
+            ->assertOk()->assertJsonPath('data.0.id', $artistAlbum->musicbrainz_id);
+        Http::assertNothingSent();
+    }
+
+    public function test_multiple_matching_credits_do_not_duplicate_an_album(): void
+    {
+        $album = Album::factory()->create(['title' => 'Record']);
+        foreach ([0, 1] as $position) {
+            $artist = Artist::factory()->create(['name' => 'Match Artist']);
+            $album->artists()->attach($artist->id, ['position' => $position, 'credited_name' => 'Match Artist', 'join_phrase' => '']);
+        }
+        $this->getJson(self::API.'?query=Match%20Artist')
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $album->musicbrainz_id);
+        Http::assertNothingSent();
+    }
+
+    public function test_escape_character_and_wildcards_remain_literal(): void
+    {
+        $exact = Album::factory()->create(['title' => '100!%_Real']);
+        Album::factory()->create(['title' => '100XXReal']);
+        $this->getJson(self::API.'?'.http_build_query(['query' => '100!%_Real']))
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $exact->musicbrainz_id);
+        Http::assertNothingSent();
+    }
+
+    public function test_trigram_indexes_are_installed(): void
+    {
+        $indexes = DB::table('pg_indexes')->where('schemaname', 'public')
+            ->whereIn('indexname', ['albums_title_trgm_idx', 'artists_name_trgm_idx', 'album_artists_credit_trgm_idx'])
+            ->pluck('indexdef', 'indexname');
+        $this->assertCount(3, $indexes);
+        foreach ($indexes as $definition) {
+            $this->assertStringContainsString('gin_trgm_ops', $definition);
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_invalid_parameters_are_rejected(): void
     {
         foreach (['limit=101', 'offset=-1', 'scope=invalid', 'query[]=x'] as $query) {

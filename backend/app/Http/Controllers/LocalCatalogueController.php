@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Album;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class LocalCatalogueController extends Controller
@@ -36,21 +37,35 @@ class LocalCatalogueController extends Controller
         }
 
         if ($term !== '') {
-            // Literal, case-insensitive substring matching, not Lucene or SQL LIKE.
-            $albums->where(function (Builder $query) use ($term) {
-                $query->whereRaw('strpos(lower(albums.title), lower(?)) > 0', [$term])
-                    ->orWhereHas('artists', function (Builder $artists) use ($term) {
-                        $artists->where(function (Builder $credit) use ($term) {
-                            $credit->whereRaw('strpos(lower(artists.name), lower(?)) > 0', [$term])
-                                ->orWhereRaw('strpos(lower(album_artists.credited_name), lower(?)) > 0', [$term]);
-                        });
-                    });
-            });
+            // Escape the LIKE metacharacters, including the escape character itself.
+            $pattern = '%'.strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            // Keep short and punctuation-only searches literal.
+            $fuzzy = mb_strlen($term) >= 4 && preg_match('/^[\p{L}\p{N}\p{M}\s-]+$/u', $term) === 1;
+
+            // Separate candidate queries allow each field to use its own trigram index.
+            $titles = DB::table('albums')->selectRaw('id AS album_id');
+            $this->matchField($titles, 'albums.title', $term, $pattern, $fuzzy, true);
+
+            $names = DB::table('artists')->join('album_artists', 'artists.id', '=', 'album_artists.artist_id')
+                ->select('album_artists.album_id');
+            $this->matchField($names, 'artists.name', $term, $pattern, $fuzzy, false);
+
+            $credits = DB::table('album_artists')->select('album_id');
+            $this->matchField($credits, 'album_artists.credited_name', $term, $pattern, $fuzzy, false);
+
+            $matches = DB::query()->fromSub($titles->unionAll($names)->unionAll($credits), 'matches')
+                ->selectRaw('album_id, MIN(match_rank) AS match_rank, MAX(match_score) AS match_score')
+                ->groupBy('album_id');
+
+            $albums->joinSub($matches, 'relevance', 'albums.id', '=', 'relevance.album_id');
         }
 
         $total = (clone $albums)->count();
-        $items = $albums->with('artists')
-            ->orderByRaw('lower(title)')->orderBy('id')
+        $albums->select('albums.*')->with('artists');
+        if ($term !== '') {
+            $albums->orderBy('relevance.match_rank')->orderByDesc('relevance.match_score');
+        }
+        $items = $albums->orderByRaw('lower(albums.title)')->orderBy('albums.id')
             ->offset($offset)->limit($limit)->get();
 
         return response()->json([
@@ -75,5 +90,27 @@ class LocalCatalogueController extends Controller
                 'stale' => false,
             ],
         ])->header('Cache-Control', 'no-store');
+    }
+
+    /** The column identifier is supplied only by the three fixed callers above. */
+    private function matchField(Builder $query, string $column, string $term, string $pattern, bool $fuzzy, bool $title): void
+    {
+        $field = "lower($column)";
+        $literal = "$field LIKE lower(?) ESCAPE '!'";
+        $exactRank = $title ? 0 : 1;
+        $partialRank = $title ? 2 : 3;
+        $query->selectRaw("CASE WHEN $field = lower(?) THEN $exactRank WHEN $literal THEN $partialRank ELSE 4 END AS match_rank", [$term, $pattern]);
+        if ($fuzzy) {
+            $query->selectRaw("GREATEST(similarity($field, lower(?)), word_similarity(lower(?), $field)) AS match_score", [$term, $term]);
+        } else {
+            $query->selectRaw('0::real AS match_score');
+        }
+        $query->where(function (Builder $matches) use ($field, $literal, $term, $pattern, $fuzzy) {
+            $matches->whereRaw($literal, [$pattern]);
+            if ($fuzzy) {
+                $matches->orWhereRaw("$field % lower(?)", [$term])
+                    ->orWhereRaw("$field %> lower(?)", [$term]);
+            }
+        });
     }
 }

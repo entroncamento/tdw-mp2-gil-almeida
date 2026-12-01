@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAlbumSearch } from "../features/catalogue/hooks/useCatalogueQueries";
-import { MAX_CATALOGUE_PAGES, MUSICBRAINZ_PAGE_SIZE, localCatalogueAvailable, type CatalogueSource } from "../features/catalogue/services/musicbrainz";
+import { MAX_CATALOGUE_PAGES, MUSICBRAINZ_PAGE_SIZE, localCatalogueAvailable } from "../features/catalogue/services/musicbrainz";
 import { readExploreFilters, updateParams } from "../utils/urlFilters";
 import { selectAlbums } from "../features/catalogue/catalogue";
 import { Pagination } from "../components/ui/Pagination";
@@ -14,6 +14,8 @@ import { CatalogueRequestError } from "../features/catalogue/components/Catalogu
 import { recordCover } from "../features/catalogue/motion/recordTransition";
 import { committedSearch, gridDensity, normaliseCatalogueQuery } from "../features/catalogue/searchPreferences";
 
+import { additionalMatches, discoveryMode, discoverySource, shouldSearchComplement, type DiscoveryMode } from "../features/catalogue/discovery";
+
 const discoverySuggestions = ["Radiohead", "Deftones", "Portishead", "Ornatos Violeta"];
 
 export function ExplorePage() {
@@ -24,8 +26,12 @@ export function ExplorePage() {
   const density = gridDensity(params);
   const page = Math.min(requestedPage, MAX_CATALOGUE_PAGES);
   const canSearchLocal = localCatalogueAvailable();
-  const source: CatalogueSource = canSearchLocal && params.get("catalogue") === "local" ? "local" : "online";
+  const mode = discoveryMode(params, canSearchLocal);
+  const source = discoverySource(mode);
   const result = useAlbumSearch(normalized, page, true, scope, source);
+  const showComplement = shouldSearchComplement(mode, normalized, page, result.data !== undefined || !result.isPending);
+  const complement = useAlbumSearch(normalized, 1, showComplement, scope, "online");
+  const globalMatches = additionalMatches(result.data?.items ?? [], complement.data?.items ?? []);
   const total = result.data?.total ?? 0;
   const pageCount = Math.min(MAX_CATALOGUE_PAGES, Math.ceil(total / MUSICBRAINZ_PAGE_SIZE));
   const visibleAlbums = selectAlbums(result.data?.items ?? [], "", sort);
@@ -50,10 +56,10 @@ export function ExplorePage() {
       if (target && (document.activeElement === document.body || document.activeElement?.id === 'main-content')) target.focus({preventScroll:true});
     });
     return () => cancelAnimationFrame(frame);
-  }, [key, state, loading, hasPage]);
+  }, [key, state, loading, hasPage, showComplement, complement.data]);
 
-  function setCatalogueSource(value: CatalogueSource) {
-    if (value !== source) setParams(updateParams(params, { catalogue: value === "local" ? "local" : null, page: null, record: null }));
+  function setCatalogueSource(value: DiscoveryMode) {
+    if (value !== mode) setParams(updateParams(params, { catalogue: value === "discovery" ? null : value, page: null, record: null }));
   }
 
   function setQuery(value: string) {
@@ -103,9 +109,10 @@ export function ExplorePage() {
           ))}
         </nav>
         {canSearchLocal && <div className="local-catalogue-switch" role="group" aria-label="Catalogue source">
-          <button type="button" aria-pressed={source === "online"} onClick={() => setCatalogueSource("online")}>MusicBrainz</button>
-          <button type="button" aria-pressed={source === "local"} onClick={() => setCatalogueSource("local")}>Local catalogue</button>
-          {source === "local" && <span>Previously imported albums only. Availability and release status may be incomplete.</span>}
+          <button type="button" aria-pressed={mode === "discovery"} onClick={() => setCatalogueSource("discovery")}>Discovery</button>
+          <button type="button" aria-pressed={mode === "local"} onClick={() => setCatalogueSource("local")}>Local only</button>
+          <button type="button" aria-pressed={mode === "online"} onClick={() => setCatalogueSource("online")}>MusicBrainz</button>
+          {mode === "discovery" ? <span>Local results first (partial index). Availability and release status may be incomplete.</span> : mode === "local" && <span>Previously imported albums only. Availability and release status may be incomplete.</span>}
         </div>}
       </section>
 
@@ -113,6 +120,7 @@ export function ExplorePage() {
         <div className="results-toolbar">
           <p id="results-heading" aria-live="polite">
             {loading ? "Loading catalogue…" : failedWithoutPage ? "Catalogue unavailable" : <>
+              {source === "local" && <span>Local catalogue · </span>}
               <strong>{first ? `${first}–${last}` : "0"}</strong> of{" "}
               <span>{total.toLocaleString("en-GB")} {total === 1 ? "album" : "albums"}</span>
               {total > MAX_CATALOGUE_PAGES * MUSICBRAINZ_PAGE_SIZE && <span> · First 10,000 browsable</span>}
@@ -137,7 +145,7 @@ export function ExplorePage() {
                 }}
               >
                 {exploreSortOptions.map(({ value, label }) => (
-                  <option key={value} value={value}>{source === "local" && value === "recent" ? "Title A–Z" : label}</option>
+                  <option key={value} value={value}>{source === "local" && value === "recent" ? "Relevance" : label}</option>
                 ))}
               </select>
             </label>
@@ -162,10 +170,26 @@ export function ExplorePage() {
             ))}
           </div>
         ) : (
-          source === "local" ? <section className="content-state local-catalogue-empty"><h2>No matching imported albums</h2><p>This does not mean the album is absent from MusicBrainz. Switch to the full catalogue when the provider is available.</p><button type="button" onClick={() => setCatalogueSource("online")}>Search MusicBrainz</button></section> : <EmptySearchResults query={query} onClear={() => setQuery("")} />
+          source === "local" ? <section className="content-state local-catalogue-empty"><h2>No matching imported albums</h2><p>{mode === "discovery" && showComplement ? "Check the wider catalogue below. The local index is only a subset of MusicBrainz." : "This does not mean the album is absent from MusicBrainz."}</p><button type="button" onClick={() => setCatalogueSource("online")}>Search MusicBrainz</button></section> : <EmptySearchResults query={query} onClear={() => setQuery("")} />
         )}
         {!loading && hasPage && <Pagination currentPage={page} pageCount={pageCount} pageHref={pageHref} />}
       </section>
+      {showComplement && <section className={`shell results index-density-${density}`} aria-labelledby="global-results-heading" aria-busy={complement.isPending}>
+        <div className="local-catalogue-notice">
+          <div>
+            <h2 id="global-results-heading">MusicBrainz / additional matches</h2>
+            <p>Additional matches from the first MusicBrainz page. Records already visible above are omitted here.</p>
+          </div>
+          <button type="button" onClick={() => setCatalogueSource("online")}>View full MusicBrainz results</button>
+        </div>
+        {complement.isError && <CatalogueRequestError error={complement.error} updatedAt={complement.errorUpdatedAt} fetching={complement.isFetching} onRetry={() => void complement.refetch()} title="MusicBrainz is unavailable" compact={complement.data !== undefined} />}
+        {!complement.isError && complement.data?.stale && <p className="index-cache-notice" role="status">Showing a saved MusicBrainz page. Results may be out of date.</p>}
+        {complement.isPending ? <AlbumGridSkeleton /> : globalMatches.length > 0 ? (
+          <div className="album-grid">
+            {selectAlbums(globalMatches, "", sort).map(album => <AlbumCard album={album} key={album.id} />)}
+          </div>
+        ) : complement.data && <p className="index-cache-notice" role="status">{complement.data.items.length ? "All matches on this MusicBrainz page are already shown above." : "No matches on the first MusicBrainz page."}</p>}
+      </section>}
     </main>
   );
 }

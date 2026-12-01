@@ -38,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     active.current = true;
     setPending(true);
     try {
+      await client.cancelQueries({ queryKey: ["library"] });
+      client.removeQueries({ queryKey: ["library"] });
       const user = await operation();
       client.setQueryData(sessionKey, user);
     } catch (error) {

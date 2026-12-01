@@ -48,6 +48,31 @@ class WishlistApiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_account_precondition_prevents_reads_and_writes_after_session_switch(): void
+    {
+        Http::fake();
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $album = Album::factory()->create();
+        $this->actingAs($other, 'web');
+        $headers = ['X-Rotation-Account' => (string) $owner->id];
+        $this->getJson(self::API, $headers)->assertStatus(409)->assertJsonPath('error.code', 'account_changed');
+        $this->putJson(self::API.'/'.$album->musicbrainz_id, [], $headers)->assertStatus(409);
+        $this->assertDatabaseCount('wishlist_entries', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_matching_account_precondition_does_not_replace_authentication(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+        $headers = ['X-Rotation-Account' => (string) $user->id];
+        $this->getJson(self::API, $headers)->assertUnauthorized();
+        $this->actingAs($user, 'web');
+        $this->getJson(self::API, $headers)->assertOk()->assertJsonCount(0, 'data');
+        Http::assertNothingSent();
+    }
+
     public function test_put_is_idempotent_and_preserves_original_timestamp_without_refresh(): void
     {
         Http::fake();

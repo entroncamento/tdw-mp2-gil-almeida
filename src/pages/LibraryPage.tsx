@@ -1,3 +1,5 @@
+import { authEnabled } from "../features/auth/AuthProvider";
+import { LibraryLive } from "../features/library/LibraryLive";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { libraryViewValues, readLibraryFilters, updateParams } from "../utils/urlFilters";
@@ -11,6 +13,10 @@ import { LibraryRow } from "../features/library/components/LibraryRow";
 const libraryViews: LibraryView[] = ["To Listen", "Listened", "Collection"];
 
 export function LibraryPage() {
+  return authEnabled ? <LibraryLive /> : <DemoLibraryPage />;
+}
+
+function DemoLibraryPage() {
   const [params, setParams] = useSearchParams();
   const { activeView, source, sortOrder } = readLibraryFilters(params);
 

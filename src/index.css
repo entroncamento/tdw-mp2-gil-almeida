@@ -1773,3 +1773,15 @@ h1 {
 .auth-profile dt { color: var(--muted); font: 11px var(--mono); text-transform: uppercase; }
 .auth-profile dd { margin: 0 0 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .auth-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+
+/* Live personal archive */
+.live-library-row { grid-template-columns: 62px minmax(0, 1fr) 140px minmax(110px, 185px); }
+.library-action { min-width: 0; margin: 8px 0; }
+.library-action .auth-secondary { white-space: normal; text-align: left; }
+.library-action .auth-error { font-size: 11px; margin-top: 6px; }
+@media (max-width: 760px) {
+  .live-library-row { grid-template-columns: 58px minmax(0, 1fr); gap: 8px 12px; padding: 10px 0; }
+  .live-library-row .library-date { grid-column: 2; }
+  .live-library-row .library-action, .live-library-row .library-open { grid-column: 2; }
+  .live-library-row .library-open { display: inline-block; }
+}

@@ -1,3 +1,5 @@
+import { authEnabled } from "../features/auth/AuthProvider";
+import { WishlistButton } from "../features/library/WishlistButton";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { albumDetails, albums } from "../data/albums";
@@ -54,7 +56,7 @@ export function AlbumDetailPage({
               <p className="detail-artist">{album.artist}</p>
             </header>
             <MetadataList album={album} details={details} />
-            {!remoteDetails && <button
+            {!remoteDetails && !authEnabled && <button
               className="queue-button"
               type="button"
               onClick={() => setQueued((current) => !current)}
@@ -63,7 +65,7 @@ export function AlbumDetailPage({
               {queued ? "Added to listening queue" : "Add to listening queue"}
               <span aria-hidden="true">{queued ? "Added" : "+"}</span>
             </button>}
-            {remoteDetails && <p className="intro-copy">Personal library integration is not available for live albums yet.</p>}
+            {remoteDetails && (authEnabled ? <WishlistButton mbid={String(album.id)} /> : <p className="intro-copy">Personal library integration is not available for live albums yet.</p>)}
             {remoteDetails ? <AlbumEditions groupId={String(album.id)} /> : <Tracklist details={details} />}
           </div>
         </article>

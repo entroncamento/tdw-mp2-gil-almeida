@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { safeReturnPath } from "./returnPath";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { RequestErrorState } from "../../components/content-states";
 import { useAuth } from "./AuthProvider";
 import { AuthError } from "./authApi";
@@ -13,11 +14,14 @@ function AuthStatus({ children }: { children: ReactNode }) {
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const auth = useAuth();
-  return <AuthStatus>{auth.status === "guest" ? <Navigate to="/login" replace /> : children}</AuthStatus>;
+  const location = useLocation();
+  return <AuthStatus>{auth.status === "guest" ? <Navigate to="/login" state={{ returnTo: location.pathname + location.search }} replace /> : children}</AuthStatus>;
 }
 
 function AuthForm({ mode }: { mode: "login" | "register" }) {
   const auth = useAuth();
+  const location = useLocation();
+  const returnTo = safeReturnPath(location.state?.returnTo);
   const registering = mode === "register";
   const [error, setError] = useState<Error | null>(null);
   const fields = error instanceof AuthError ? error.fields : {};
@@ -39,11 +43,11 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
   }
 
-  return <AuthStatus>{auth.status === "authenticated" ? <Navigate to="/account" replace /> : (
+  return <AuthStatus>{auth.status === "authenticated" ? <Navigate to={returnTo} replace /> : (
     <main className="shell auth-page">
-      <p className="eyebrow">ROTATION / ACCOUNT</p>
+      <p className="eyebrow">SPINE. / ACCOUNT</p>
       <h1>{registering ? "Start your archive." : "Welcome back."}</h1>
-      <p className="intro-copy">{registering ? "Create an account to build your personal record archive." : "Sign in to your Rotation account."}</p>
+      <p className="intro-copy">{registering ? "Create an account to build your personal record archive." : "Sign in to your spine. account."}</p>
       <form className="auth-form" onSubmit={submit}>
         <fieldset disabled={auth.busy}>
           {registering && <label>Display name<input name="name" autoComplete="name" required maxLength={255} aria-invalid={Boolean(fields.name)} /></label>}
@@ -54,7 +58,7 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
           <button type="submit" className="auth-submit">{auth.busy ? "Please wait…" : registering ? "Create account" : "Sign in"}</button>
         </fieldset>
       </form>
-      <p className="auth-switch">{registering ? "Already have an account?" : "New to Rotation?"} <Link to={registering ? "/login" : "/register"}>{registering ? "Sign in" : "Create an account"}</Link></p>
+      <p className="auth-switch">{registering ? "Already have an account?" : "New to spine?"} <Link to={registering ? "/login" : "/register"} state={{ returnTo }}>{registering ? "Sign in" : "Create an account"}</Link></p>
     </main>
   )}</AuthStatus>;
 }
@@ -66,7 +70,7 @@ export function AccountPage() {
   const auth = useAuth();
   const [error, setError] = useState(false);
   return <RequireAuth><main className="shell auth-page">
-    <p className="eyebrow">ROTATION / ACCOUNT</p>
+    <p className="eyebrow">SPINE. / ACCOUNT</p>
     <h1>Your account.</h1>
     <dl className="auth-profile"><dt>Display name</dt><dd>{auth.user?.name}</dd><dt>Email</dt><dd>{auth.user?.email}</dd></dl>
     {error && <p role="alert" className="auth-error">Unable to sign out. Check your session and try again.</p>}

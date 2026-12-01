@@ -63,7 +63,7 @@ export function adaptAlbumSearch(value: unknown) {
   if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0 || !Array.isArray(row["release-groups"])) {
     throw new CatalogueError("Invalid catalogue search response");
   }
-  return { items: row["release-groups"].map((group: unknown) => adaptReleaseGroup(group).album), total };
+  return { items: row["release-groups"].map((group: unknown) => adaptReleaseGroup(group).album), total, stale: false };
 }
 
 async function request(path: string, params: URLSearchParams, signal?: AbortSignal, baseUrl?: string): Promise<unknown> {
@@ -83,18 +83,30 @@ async function request(path: string, params: URLSearchParams, signal?: AbortSign
   return response.json();
 }
 
-export async function searchAlbums(query: string, page: number, signal?: AbortSignal, scope: AlbumScope = "main") {
+export type CatalogueSource = "online" | "local";
+
+export function localCatalogueAvailable(): boolean {
+  return Boolean(import.meta.env.VITE_CATALOGUE_SEARCH_BASE_URL);
+}
+
+export async function searchAlbums(query: string, page: number, signal?: AbortSignal, scope: AlbumScope = "main", source: CatalogueSource = "online") {
   if (!Number.isInteger(page) || page < 1 || page > MAX_CATALOGUE_PAGES) throw new CatalogueError("Invalid page");
   const params = new URLSearchParams({ query: buildAlbumQuery(query, scope), offset: String((page - 1) * MUSICBRAINZ_PAGE_SIZE) });
   const laravelBase = import.meta.env.VITE_CATALOGUE_SEARCH_BASE_URL;
+  if (source === "local" && !laravelBase) throw new CatalogueError("Local catalogue is not available in this deployment");
   if (laravelBase) {
+    if (source === "local") {
+      params.set("query", query.trim().slice(0, 120));
+      params.set("scope", scope);
+    }
     params.set("limit", String(MUSICBRAINZ_PAGE_SIZE));
-    const payload = object(await request("/search", params, signal, laravelBase));
+    const payload = object(await request(source === "local" ? "/local-search" : "/search", params, signal, laravelBase));
     const meta = object(payload.meta);
     if (meta.offset !== (page - 1) * MUSICBRAINZ_PAGE_SIZE || meta.limit !== MUSICBRAINZ_PAGE_SIZE) {
       throw new CatalogueError("Invalid catalogue pagination");
     }
-    return adaptAlbumSearch({ count: meta.total, "release-groups": payload.data });
+    if (source === "local" && (meta.source !== "local" || meta.partial !== true)) throw new CatalogueError("Invalid local catalogue response");
+    return { ...adaptAlbumSearch({ count: meta.total, "release-groups": payload.data }), stale: meta.stale === true };
   }
   return adaptAlbumSearch(await request("/release-group", params, signal));
 }

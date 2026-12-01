@@ -25,6 +25,7 @@ describe("Personal library client", () => {
     const collection = decodeLibraryPage(page([3, 4].map(id => ({ id, release, created_at: date }))), "collection", 0);
     expect(collection.items.map(item => item.key)).toEqual(["3", "4"]);
     expect(collection.items[0].detail).toContain("CD");
+    expect(collection.items[0].formats).toEqual(["CD"]);
   });
   it("rejects malformed pages and invalid next offsets", () => {
     expect(() => decodeLibraryPage({}, "wishlist", 0)).toThrow("Invalid library response");

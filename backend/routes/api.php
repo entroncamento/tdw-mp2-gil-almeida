@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\LibraryActivityController;
+use App\Http\Controllers\LocalCatalogueController;
 use App\Http\Controllers\SocialController;
 use App\Http\Controllers\WishlistController;
 use App\Http\Middleware\EnsureLibraryAccount;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/catalogue')->group(function () {
     Route::get('/search', [CatalogueController::class, 'search']);
+    Route::get('/local-search', LocalCatalogueController::class);
     Route::get('/albums/{mbid}/releases', [CatalogueController::class, 'releases']);
     Route::get('/albums/{mbid}', [CatalogueController::class, 'album']);
     Route::get('/releases/{mbid}', [CatalogueController::class, 'release']);

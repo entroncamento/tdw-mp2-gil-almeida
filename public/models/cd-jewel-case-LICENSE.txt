@@ -1,0 +1,7 @@
+CD + Jewel Case — blue man group (https://sketchfab.com/bloobloo)
+Original: https://sketchfab.com/3d-models/cd-jewel-case-f6c8386e76e54918b551ebdd276479dd
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Changes for SPINE: normalized orientation, scale and part pivots; separated named parts; replaced sample artwork and material parameters; omitted invisible dummy surface. Original mesh geometry and triangle topology retained. The model is a generic representation, not a scan of a particular release. Edition artwork supplied separately by Cover Art Archive is not covered by this model license.
+
+Optical finish revision: thin-walled transmission and index of refraction for plastic, revised dark tray materials, and iridescent disc material. Geometry and artwork mapping unchanged.

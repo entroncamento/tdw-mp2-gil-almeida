@@ -14,7 +14,7 @@ export function MissingArtwork({ albumTitle, catalogue }: MissingArtworkProps) {
       aria-label={`No artwork available for ${albumTitle}`}
     >
       <span>NO IMAGE</span>
-      {catalogue && <span>ROT—{catalogue}</span>}
+      {catalogue && <span>SPN—{catalogue}</span>}
     </div>
   );
 }

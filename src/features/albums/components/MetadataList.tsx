@@ -26,7 +26,7 @@ export function MetadataList({ album, details }: { album: Album; details: AlbumD
       </div>
       <div>
         <dt>Catalogue no.</dt>
-        <dd>{album.catalogue ? `ROT—${album.catalogue}` : <UnavailableMetadata />}</dd>
+        <dd>{album.catalogue ? `SPN—${album.catalogue}` : <UnavailableMetadata />}</dd>
       </div>
     </dl>
   );

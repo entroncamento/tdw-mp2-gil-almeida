@@ -3,10 +3,10 @@ export function AboutPage() {
     <main className="about-page">
       <article className="shell about-content" aria-labelledby="about-title">
         <header className="about-header">
-          <p className="eyebrow">ABOUT ROTATION</p>
-          <h1 id="about-title">Music worth returning to.</h1>
+          <p className="eyebrow">ABOUT SPINE.</p>
+          <h1 id="about-title">A place to remember what moved you.</h1>
           <p className="about-introduction">
-            Rotation is an independent music discovery and personal record archive built around
+            spine. is an independent music discovery and personal record archive built around
             albums, meaningful listening and recommendations between friends.
           </p>
         </header>
@@ -15,7 +15,7 @@ export function AboutPage() {
           <h2 id="purpose-heading">Purpose</h2>
           <div className="about-copy">
             <p>
-              Rotation provides a quiet place to find records, remember what you have heard and keep
+              spine. provides a quiet place to find records, remember what you have heard and keep
               track of the music you own. It favours considered listening over an endless stream of
               content.
             </p>
@@ -45,7 +45,7 @@ export function AboutPage() {
               <div>
                 <h3>Personal archive</h3>
                 <p>
-                  A planned personal archive for what you want to hear, what you have listened to and
+                  A personal archive for what you want to hear, what you have listened to and
                   the physical releases in your collection.
                 </p>
               </div>
@@ -55,7 +55,7 @@ export function AboutPage() {
               <div>
                 <h3>Social recommendations</h3>
                 <p>
-                  A future way to share records directly with friends and retain the human context behind each
+                  A way to share records directly with friends and retain the human context behind each
                   recommendation.
                 </p>
               </div>
@@ -63,12 +63,13 @@ export function AboutPage() {
           </ol>
         </section>
 
+        <p className="intro-copy about-mode-note">The standalone course preview uses sample personal-library data; live accounts and sharing require the connected server.</p>
         <section className="about-section project-section" aria-labelledby="project-heading">
           <h2 id="project-heading">Project information</h2>
           <dl className="project-information">
             <div>
               <dt>Project</dt>
-              <dd>Rotation</dd>
+              <dd>spine.</dd>
             </div>
             <div>
               <dt>Type</dt>

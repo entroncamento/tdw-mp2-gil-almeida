@@ -151,6 +151,13 @@ describe("Laravel catalogue search (opt-in)", () => {
     expect(init?.signal).toBe(signal);
   });
 
+  it("preserves stale catalogue metadata from Laravel", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      data: [group], meta: { total: 1, limit: 10, offset: 0, source: "cache", stale: true },
+    })));
+    await expect(searchAlbums("Radiohead", 1)).resolves.toMatchObject({ total: 1, stale: true });
+  });
+
   it("preserves nested API errors and does not retry through Node", async () => {
     const fetchMock = vi.fn(async () => Response.json({
       error: { code: "catalogue_unavailable", message: "Catalogue temporarily unavailable." },
@@ -323,5 +330,35 @@ describe("Catalogue retry policy", () => {
     const error = await getAlbum(groupId).catch((reason: unknown) => reason);
     expect(error).toMatchObject({ status: 503, retryAfterMs: undefined });
     expect(shouldRetryCatalogue(0, error)).toBe(false);
+  });
+});
+
+describe("Explicit local catalogue", () => {
+  it("uses literal search with its own scope and pagination", async () => {
+    vi.stubEnv("VITE_CATALOGUE_SEARCH_BASE_URL", "/api/v1/catalogue");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({
+      data: [group], meta: { total: 11, limit: 10, offset: 10, source: "local", partial: true, stale: false },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+    await expect(searchAlbums("Artist A", 2, signal, "all", "local")).resolves.toMatchObject({ total: 11, items: [{ id: groupId }] });
+    const [url, init] = fetchMock.mock.calls[0];
+    const parsed = new URL(url, "http://localhost");
+    expect(parsed.pathname).toBe("/api/v1/catalogue/local-search");
+    expect(parsed.searchParams.get("query")).toBe("Artist A");
+    expect(parsed.searchParams.get("scope")).toBe("all");
+    expect(parsed.searchParams.get("offset")).toBe("10");
+    expect(init?.signal).toBe(signal);
+  });
+  it("does not try a local API in a standalone deployment", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(searchAlbums("Album", 1, undefined, "main", "local")).rejects.toBeInstanceOf(CatalogueError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("rejects local responses that do not identify their partial source", async () => {
+    vi.stubEnv("VITE_CATALOGUE_SEARCH_BASE_URL", "/api/v1/catalogue");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: [], meta: { total: 0, limit: 10, offset: 0, source: "local" } })));
+    await expect(searchAlbums("Album", 1, undefined, "main", "local")).rejects.toBeInstanceOf(CatalogueError);
   });
 });

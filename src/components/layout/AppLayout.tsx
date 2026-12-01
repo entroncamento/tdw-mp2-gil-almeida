@@ -1,14 +1,13 @@
-import { useEffect } from "react";
+import { useArchiveScroll } from "./useArchiveScroll";
 import { Outlet, useLocation } from "react-router-dom";
 import { AppHeader } from "./AppHeader";
+import { FeedbackProvider } from "../ui/Feedback";
 import { AppFooter } from "./AppFooter";
 import { albumReturnPath, isLibraryReturnPath } from "../../types/navigation";
 
 export function AppLayout() {
   const { pathname, state } = useLocation();
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "auto" });
-  }, [pathname]);
+  useArchiveScroll();
 
   const activePage = pathname === "/library" ? "Library"
     : pathname === "/friends" ? "Friends"
@@ -18,10 +17,11 @@ export function AppLayout() {
     : undefined;
 
   return (
-    <div className="app">
+    <FeedbackProvider><div className="app">
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <AppHeader activePage={activePage} />
-      <Outlet />
+      <div id="main-content" tabIndex={-1}><Outlet /></div>
       <AppFooter />
-    </div>
+    </div></FeedbackProvider>
   );
 }

@@ -7,6 +7,7 @@ import {
   getRelease,
   shouldRetryCatalogue,
   catalogueRetryDelay,
+  type CatalogueSource,
 } from "../services/musicbrainz";
 
 export function useAlbumSearch(
@@ -14,13 +15,17 @@ export function useAlbumSearch(
   page: number,
   enabled: boolean,
   scope: AlbumScope = "main",
+  source: CatalogueSource = "online",
 ) {
   return useQuery<Awaited<ReturnType<typeof searchAlbums>>, Error>({
     retry: shouldRetryCatalogue,
     retryDelay: catalogueRetryDelay,
-    queryKey: ["catalogue", "search", query, page, scope],
+    // Do not immediately restart a failed query just by returning to the route.
+    retryOnMount: false,
+    refetchOnMount: query => query.state.status !== "error",
+    queryKey: ["catalogue", "search", query, page, scope, source],
     queryFn: ({ signal }) =>
-      searchAlbums(query, page, signal, scope),
+      searchAlbums(query, page, signal, scope, source),
     enabled,
   });
 }

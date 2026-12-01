@@ -1,9 +1,9 @@
 import { readCsrfCookie } from "../auth/authApi";
-import type { Album } from "../../types/album";
+import type { Album, ReleaseSummary } from "../../types/album";
 import { isMusicBrainzId } from "../../utils/musicbrainzId";
 
 export type LibrarySection = "wishlist" | "listening" | "collection" | "ratings";
-export type LibraryRecord = { key: string; album: Album; date: string; detail: string; acquiredOn?: string | null; notes?: string | null; score?: number; recommendationId?: number };
+export type LibraryRecord = { key: string; album: Album; date: string; detail: string; acquiredOn?: string | null; notes?: string | null; score?: number; recommendationId?: number; formats?: string[]; catalogueNumbers?: string[]; edition?: ReleaseSummary };
 export type LibraryPage = { items: LibraryRecord[]; total: number; nextOffset: number | null };
 export const libraryPageSize = 25;
 
@@ -44,7 +44,17 @@ export function decodeLibraryPage(value: unknown, section: LibrarySection, offse
       const release = record(entry.release);
       const formats = array(release.media).map((medium) => record(medium).format).filter((format): format is string => typeof format === "string" && !!format);
       const album = libraryAlbum(release.album);
-      return { key: String(count(entry.id)), album, date: date(entry.created_at), acquiredOn: entry.acquired_on == null ? null : string(entry.acquired_on), notes: entry.notes == null ? null : string(entry.notes), detail: [string(release.title), [...new Set(formats)].join(" / ") || "Unknown format", release.country, release.release_date].filter(Boolean).join(" · ") };
+      const catalogueNumbers = Array.isArray(release.labels) ? release.labels.map(label => record(label).catalogue_number).filter((value): value is string => typeof value === "string" && !!value) : [];
+      const uniqueFormats = [...new Set(formats)];
+      const edition = typeof release.mbid === "string" && isMusicBrainzId(release.mbid) ? {
+        id: release.mbid.toLowerCase(), title: string(release.title),
+        date: typeof release.release_date === "string" ? release.release_date : "",
+        country: typeof release.country === "string" ? release.country : "",
+        status: typeof release.status === "string" ? release.status : "",
+        disambiguation: typeof release.disambiguation === "string" ? release.disambiguation : "",
+        formats: uniqueFormats,
+      } : undefined;
+      return { ...(edition ? { edition } : {}), formats: uniqueFormats, catalogueNumbers: [...new Set(catalogueNumbers)], key: String(count(entry.id)), album, date: date(entry.created_at), acquiredOn: entry.acquired_on == null ? null : string(entry.acquired_on), notes: entry.notes == null ? null : string(entry.notes), detail: [string(release.title), [...new Set(formats)].join(" / ") || "Unknown format", release.country, release.release_date].filter(Boolean).join(" · ") };
     }
     const album = libraryAlbum(entry.album);
     const origin = typeof entry.recommended_by === "string" ? `Recommended by ${entry.recommended_by}` : null;

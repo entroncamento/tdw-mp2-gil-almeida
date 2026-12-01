@@ -1,5 +1,7 @@
 import { authEnabled } from "../features/auth/AuthProvider";
 import { LibraryLive } from "../features/library/LibraryLive";
+import { CollectionShelf } from "../features/library/CollectionShelf";
+import { libraryReturnPath } from "../types/navigation";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { libraryViewValues, readLibraryFilters, updateParams } from "../utils/urlFilters";
@@ -19,9 +21,10 @@ export function LibraryPage() {
 function DemoLibraryPage() {
   const [params, setParams] = useSearchParams();
   const { activeView, source, sortOrder } = readLibraryFilters(params);
+  const shelf = activeView === "Collection" && params.get("layout") !== "list";
 
   function setActiveView(view: LibraryView) {
-    setParams(updateParams(params, { view: view === "To Listen" ? null : libraryViewValues[view], source: null }));
+    setParams(updateParams(params, { view: view === "To Listen" ? null : libraryViewValues[view], source: null, layout: null }));
   }
   function setSource(value: LibrarySourceFilter) {
     setParams(updateParams(params, { source: value === "all" ? null : value }));
@@ -52,9 +55,9 @@ function DemoLibraryPage() {
     <main className="library-page">
       <section className="shell library-intro" aria-labelledby="library-title">
         <p className="eyebrow">PERSONAL ARCHIVE / LIBRARY</p>
-        <h1 id="library-title">Your library</h1>
+        <h1 id="library-title">Your library.</h1>
         <p className="intro-copy">
-          Demo library with sample records. Live album persistence is not implemented yet.
+          Course preview · sample personal-library records. Sign-in and persistence are available in the connected version.
         </p>
         <div className="library-tabs" role="group" aria-label="Library views">
           {libraryViews.map((view) => {
@@ -110,10 +113,11 @@ function DemoLibraryPage() {
                 ))}
               </select>
             </label>
+            {activeView === "Collection" && <div className="view-toggle" role="group" aria-label="Collection layout"><button type="button" aria-pressed={shelf} onClick={() => setParams(updateParams(params,{ layout: null }))}>Shelf</button><button type="button" aria-pressed={!shelf} onClick={() => setParams(updateParams(params,{ layout: "list" }))}>List</button></div>}
           </div>
         </div>
 
-        {entries.length ? (
+        {entries.length ? shelf ? <CollectionShelf entries={entries.flatMap(entry => { const album = albums.find(candidate => candidate.id === entry.albumId); return album ? [{ key: String(entry.id), album, date: entry.dateAdded, formats: [entry.status], detail: `${entry.status} · Demo copy` }] : []; })} returnTo={libraryReturnPath(`?${params}`)} /> : (
           <ol className="library-list">
             {entries.map((entry) => {
               const album = albums.find((candidate) => candidate.id === entry.albumId);

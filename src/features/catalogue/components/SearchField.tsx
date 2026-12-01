@@ -1,16 +1,28 @@
-export function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+import { useEffect, useState } from "react";
+import { normaliseCatalogueQuery } from "../searchPreferences";
+
+export function SearchField({ value, onSubmit }: { value: string; onSubmit: (value: string) => void }) {
+  // Restore the committed query on Back/Forward or command-palette navigation
+  // without remounting the input and stealing keyboard focus.
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
   return (
-    <div className="search-field">
-      <label htmlFor="album-search">Search the archive</label>
-      <div className="search-control">
-        <input
-          id="album-search"
-          type="search"
-          placeholder="Album or artist…"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
+    <form className="search-field index-search" role="search" onSubmit={event => {
+      event.preventDefault();
+      const next = normaliseCatalogueQuery(draft);
+      setDraft(next);
+      onSubmit(next);
+    }}>
+      <label htmlFor="album-search">Find an album or artist</label>
+      <div className="index-search-row">
+        <div className="search-control">
+          <svg className="index-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.4 15.4 5 5"/></svg>
+          <input id="album-search" type="search" maxLength={120} placeholder="e.g. Radiohead, In Rainbows" value={draft} onChange={event => setDraft(event.currentTarget.value)} />
+          {draft && <button className="search-clear" type="button" aria-label="Clear search and browse catalogue" onClick={() => { setDraft(""); onSubmit(""); }}>×</button>}
+        </div>
+        <button className="index-search-submit" type="submit">Search <span aria-hidden="true">↗</span></button>
       </div>
-    </div>
+      <p className="index-search-help">Press Enter to search. Filters and results stay in your URL.</p>
+    </form>
   );
 }

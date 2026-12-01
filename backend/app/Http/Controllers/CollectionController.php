@@ -25,6 +25,7 @@ class CollectionController extends Controller
             'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
             'offset' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
             'release_mbid' => ['sometimes', 'required', 'uuid'],
+            'sort' => ['sometimes', 'in:newest,oldest'],
         ]);
         $limit = (int) ($input['limit'] ?? 25);
         $offset = (int) ($input['offset'] ?? 0);
@@ -33,7 +34,8 @@ class CollectionController extends Controller
             $query->whereHas('release', fn ($query) => $query->where('musicbrainz_id', strtolower($input['release_mbid'])));
         }
         $total = (clone $query)->count();
-        $items = $query->with(self::RELATIONS)->orderByDesc('created_at')->orderByDesc('id')
+        $direction = ($input['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc';
+        $items = $query->with(self::RELATIONS)->orderBy('created_at', $direction)->orderBy('id', $direction)
             ->offset($offset)->limit($limit)->get();
         $next = $offset + $items->count();
 

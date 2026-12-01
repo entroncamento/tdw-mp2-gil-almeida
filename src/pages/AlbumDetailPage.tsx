@@ -1,4 +1,5 @@
 import { authEnabled } from "../features/auth/AuthProvider";
+import { AlbumActivity } from "../features/library/LibraryActions";
 import { WishlistButton } from "../features/library/WishlistButton";
 import { Link } from "react-router-dom";
 import { useState } from "react";
@@ -66,6 +67,7 @@ export function AlbumDetailPage({
               <span aria-hidden="true">{queued ? "Added" : "+"}</span>
             </button>}
             {remoteDetails && (authEnabled ? <WishlistButton mbid={String(album.id)} /> : <p className="intro-copy">Personal library integration is not available for live albums yet.</p>)}
+            {remoteDetails && authEnabled && <AlbumActivity mbid={String(album.id)} />}
             {remoteDetails ? <AlbumEditions groupId={String(album.id)} /> : <Tracklist details={details} />}
           </div>
         </article>

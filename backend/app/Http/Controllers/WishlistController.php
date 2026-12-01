@@ -22,19 +22,34 @@ class WishlistController extends Controller
         $input = $request->validate([
             'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
             'offset' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
+            'source' => ['sometimes', 'in:all,self,friend'],
+            'friend' => ['sometimes', 'required', 'string', 'max:255'],
+            'sort' => ['sometimes', 'in:newest,oldest,rating'],
         ]);
         $limit = (int) ($input['limit'] ?? 25);
         $offset = (int) ($input['offset'] ?? 0);
         $query = $request->user()->wishlistEntries();
+        if (($input['source'] ?? 'all') !== 'all') {
+            $input['source'] === 'friend' ? $query->whereNotNull('recommendation_id') : $query->whereNull('recommendation_id');
+        }
+        if (isset($input['friend'])) {
+            $query->whereHas('recommendation.sender', fn ($query) => $query->where('name', $input['friend']));
+        }
         $total = (clone $query)->count();
-        $entries = $query->with(['album.artists', 'album.genres'])
-            ->orderByDesc('created_at')->orderByDesc('id')
+        if (($input['sort'] ?? 'newest') === 'rating') {
+            $query->orderByRaw('(SELECT score FROM album_ratings WHERE album_ratings.user_id = wishlist_entries.user_id AND album_ratings.album_id = wishlist_entries.album_id) DESC NULLS LAST');
+        }
+        $direction = ($input['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc';
+        $entries = $query->with(['album.artists', 'album.genres', 'recommendation.sender:id,name'])
+            ->orderBy('created_at', $direction)->orderBy('id', $direction)
             ->offset($offset)->limit($limit)->get();
         $next = $offset + $entries->count();
 
         return response()->json([
             'data' => $entries->map(fn (WishlistEntry $entry) => [
                 'added_at' => $entry->created_at->toIso8601String(),
+                'recommendation_id' => $entry->recommendation_id,
+                'recommended_by' => $entry->recommendation?->sender?->name,
                 'album' => new AlbumResource($entry->album),
             ])->values(),
             'meta' => [

@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\LibraryActivityController;
+use App\Http\Controllers\SocialController;
 use App\Http\Controllers\WishlistController;
 use App\Http\Middleware\EnsureLibraryAccount;
 use Illuminate\Support\Facades\Route;
@@ -43,4 +44,18 @@ Route::prefix('v1/library')->middleware(['web', 'auth:sanctum', EnsureLibraryAcc
     Route::get('/collection/{item}', [CollectionController::class, 'show'])->where('item', '[1-9][0-9]{0,17}');
     Route::patch('/collection/{item}', [CollectionController::class, 'update'])->where('item', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
     Route::delete('/collection/{item}', [CollectionController::class, 'destroy'])->where('item', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+});
+
+Route::prefix('v1/social')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class])->group(function () {
+    Route::get('/code', [SocialController::class, 'code']);
+    Route::put('/code', [SocialController::class, 'rotateCode'])->middleware('throttle:library-write');
+    Route::get('/friends', [SocialController::class, 'friends']);
+    Route::post('/friends', [SocialController::class, 'invite'])->middleware('throttle:library-write');
+    Route::put('/friends/{friend}/accept', [SocialController::class, 'accept'])->where('friend', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::delete('/friends/{friend}', [SocialController::class, 'remove'])->where('friend', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/suggestions', [SocialController::class, 'suggestions']);
+    Route::get('/recommendations', [SocialController::class, 'recommendations']);
+    Route::post('/recommendations', [SocialController::class, 'recommend'])->middleware('throttle:library-write');
+    Route::put('/recommendations/{recommendation}/{action}', [SocialController::class, 'respond'])->where('recommendation', '[1-9][0-9]{0,17}')->whereIn('action', ['save', 'dismiss'])->middleware('throttle:library-write');
+    Route::post('/recommendations/{recommendation}/{action}', [SocialController::class, 'respond'])->where('recommendation', '[1-9][0-9]{0,17}')->where('action', 'listen')->middleware('throttle:library-write');
 });

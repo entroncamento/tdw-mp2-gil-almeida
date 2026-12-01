@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Album;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class SocialLibraryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const API = '/api/v1/social';
+
+    protected function beforeRefreshingDatabase(): void
+    {
+        $this->assertTrue(app()->environment('testing'));
+        $this->assertSame('pgsql', DB::connection()->getDriverName());
+        $this->assertSame('rotation_test', DB::selectOne('SELECT current_database() AS name')->name);
+    }
+
+    private function asAccount(User $user): self
+    {
+        // Feature tests reuse the application between HTTP requests. Clear
+        // Sanctum's memoized identity before changing the simulated web user.
+        $this->app['auth']->guard('sanctum')->forgetUser();
+        $this->actingAs($user->fresh(), 'web');
+        $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.id', $user->id);
+
+        return $this;
+    }
+
+    private function connect(User $sender, User $recipient): int
+    {
+        $code = $this->asAccount($recipient)->putJson(self::API.'/code')->assertOk()->json('data.code');
+        $this->asAccount($sender)->postJson(self::API.'/friends', ['code' => $code])->assertOk();
+        $id = DB::table('friendships')->first()->id;
+        $this->asAccount($recipient)->putJson(self::API.'/friends/'.$id.'/accept')->assertOk();
+
+        return $id;
+    }
+
+    private function send(User $sender, int $friend, Album $album): int
+    {
+        $this->asAccount($sender)->postJson(self::API.'/recommendations', ['friendship_id' => $friend, 'album_mbid' => $album->musicbrainz_id, 'message' => 'Try this album.'])->assertOk();
+
+        return DB::table('recommendations')->first()->id;
+    }
+
+    public function test_private_routes_and_account_precondition(): void
+    {
+        $this->getJson(self::API.'/code')->assertUnauthorized();
+        $this->getJson(self::API.'/friends')->assertUnauthorized();
+        $this->getJson(self::API.'/recommendations?direction=incoming')->assertUnauthorized();
+        $this->postJson(self::API.'/friends')->assertUnauthorized();
+        $user = User::factory()->create();
+        $this->asAccount($user)->getJson(self::API.'/friends', ['X-Rotation-Account' => '999999'])->assertStatus(409);
+    }
+
+    public function test_invite_codes_rotate_and_cannot_invite_self(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $this->asAccount($user)->getJson(self::API.'/code')->assertOk()->assertJsonPath('data.code', null);
+        $old = $this->putJson(self::API.'/code')->assertOk()->json('data.code');
+        $code = $this->putJson(self::API.'/code')->assertOk()->json('data.code');
+        $this->assertNotSame($old, $code);
+        $this->postJson(self::API.'/friends', ['code' => $code])->assertNotFound();
+        $this->asAccount($other)->postJson(self::API.'/friends', ['code' => $old])->assertNotFound();
+        $this->assertDatabaseCount('friendships', 0);
+    }
+
+    public function test_friend_request_requires_recipient_acceptance_and_is_unique(): void
+    {
+        [$sender, $recipient, $outsider] = User::factory()->count(3)->create()->all();
+        $code = $this->asAccount($recipient)->putJson(self::API.'/code')->assertOk()->json('data.code');
+        $this->assertDatabaseHas('users', ['id' => $recipient->id, 'friend_code' => $code]);
+        $this->asAccount($sender);
+        $this->postJson(self::API.'/friends', ['code' => $code])->assertOk();
+        $this->postJson(self::API.'/friends', ['code' => $code])->assertOk();
+        $this->assertDatabaseCount('friendships', 1);
+        $this->assertDatabaseHas('friendships', ['requested_by' => $sender->id]);
+        $id = DB::table('friendships')->first()->id;
+        $this->getJson(self::API.'/friends')->assertOk()->assertJsonPath('data.items.0.status', 'outgoing')->assertJsonMissingPath('data.items.0.email');
+        $this->putJson(self::API.'/friends/'.$id.'/accept')->assertNotFound();
+        $this->asAccount($outsider)->deleteJson(self::API.'/friends/'.$id)->assertNotFound();
+        $this->asAccount($recipient)->getJson(self::API.'/friends')->assertJsonPath('data.items.0.status', 'incoming');
+        $this->putJson(self::API.'/friends/'.$id.'/accept')->assertOk();
+        $this->getJson(self::API.'/friends')->assertJsonPath('data.items.0.status', 'accepted');
+        $this->deleteJson(self::API.'/friends/'.$id)->assertNoContent();
+        $this->assertDatabaseCount('friendships', 0);
+    }
+
+    public function test_recommendations_require_accepted_friendship_and_are_idempotent(): void
+    {
+        Http::fake();
+        [$sender, $recipient, $outsider] = User::factory()->count(3)->create()->all();
+        $album = Album::factory()->create();
+        $id = $this->connect($sender, $recipient);
+        $this->send($sender, $id, $album);
+        $this->send($sender, $id, $album);
+        $this->assertDatabaseCount('recommendations', 1);
+        $this->getJson(self::API.'/recommendations?direction=outgoing')->assertOk()->assertJsonPath('data.items.0.recipient', $recipient->name);
+        $this->asAccount($outsider)->postJson(self::API.'/recommendations', ['friendship_id' => $id, 'album_mbid' => $album->musicbrainz_id])->assertNotFound();
+        $this->getJson(self::API.'/recommendations?direction=incoming')->assertJsonCount(0, 'data.items');
+        $this->asAccount($sender)->deleteJson(self::API.'/friends/'.$id)->assertNoContent();
+        $this->postJson(self::API.'/recommendations', ['friendship_id' => $id, 'album_mbid' => $album->musicbrainz_id])->assertNotFound();
+        Http::assertNothingSent();
+    }
+
+    public function test_recommendation_saves_and_listens_preserve_attribution(): void
+    {
+        [$sender, $recipient, $outsider] = User::factory()->count(3)->create()->all();
+        $album = Album::factory()->create();
+        $id = $this->send($sender, $this->connect($sender, $recipient), $album);
+        $path = self::API.'/recommendations/'.$id;
+        $this->putJson($path.'/save')->assertNotFound();
+        $this->asAccount($outsider)->postJson($path.'/listen')->assertNotFound();
+        $this->asAccount($recipient)->putJson($path.'/save')->assertOk()->assertJsonPath('data.status', 'saved');
+        $this->putJson($path.'/save')->assertOk();
+        $this->assertDatabaseCount('wishlist_entries', 1);
+        $this->getJson('/api/v1/library/wishlist?source=friend')->assertOk()->assertJsonPath('data.0.recommended_by', $sender->name);
+        $this->getJson('/api/v1/library/wishlist?source=self')->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/library/wishlist?'.http_build_query(['source' => 'friend', 'friend' => $sender->name]))->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/library/wishlist?friend=unknown')->assertJsonCount(0, 'data');
+        $this->postJson($path.'/listen')->assertOk()->assertJsonPath('data.status', 'listened');
+        $this->postJson($path.'/listen')->assertOk();
+        $this->assertDatabaseCount('listening_events', 2);
+        $this->getJson('/api/v1/library/listening?source=friend')->assertOk()->assertJsonPath('data.0.recommended_by', $sender->name)->assertJsonCount(2, 'data');
+        $this->assertDatabaseCount('album_ratings', 0);
+    }
+
+    public function test_existing_manual_wishlist_is_not_rewritten_and_dismissal_is_final(): void
+    {
+        [$sender, $recipient] = User::factory()->count(2)->create()->all();
+        $album = Album::factory()->create();
+        $otherAlbum = Album::factory()->create();
+        $friend = $this->connect($sender, $recipient);
+        $id = $this->send($sender, $friend, $album);
+        $this->asAccount($recipient)->putJson('/api/v1/library/wishlist/'.$album->musicbrainz_id)->assertOk();
+        $this->putJson(self::API.'/recommendations/'.$id.'/save')->assertOk();
+        $this->assertDatabaseHas('wishlist_entries', ['user_id' => $recipient->id, 'album_id' => $album->id, 'recommendation_id' => null]);
+        $this->asAccount($sender)->postJson(self::API.'/recommendations', ['friendship_id' => $friend, 'album_mbid' => $otherAlbum->musicbrainz_id])->assertOk();
+        $id = DB::table('recommendations')->where('album_id', $otherAlbum->id)->value('id');
+        $path = self::API.'/recommendations/'.$id;
+        $this->asAccount($recipient)->putJson($path.'/dismiss')->assertOk();
+        $this->postJson($path.'/listen')->assertStatus(409);
+        $this->assertDatabaseCount('listening_events', 0);
+    }
+
+    public function test_wishlist_rating_order_is_owner_scoped(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        [$a, $b, $c] = Album::factory()->count(3)->create()->all();
+        foreach ([$a, $b, $c] as $album) {
+            $user->wishlistEntries()->create(['album_id' => $album->id]);
+        }
+        $user->albumRatings()->create(['album_id' => $a->id, 'score' => 3]);
+        $user->albumRatings()->create(['album_id' => $b->id, 'score' => 9]);
+        $other->albumRatings()->create(['album_id' => $c->id, 'score' => 10]);
+        $this->asAccount($user)->getJson('/api/v1/library/wishlist?sort=rating')->assertOk()
+            ->assertJsonPath('data.0.album.mbid', $b->musicbrainz_id)
+            ->assertJsonPath('data.1.album.mbid', $a->musicbrainz_id)
+            ->assertJsonPath('data.2.album.mbid', $c->musicbrainz_id);
+    }
+
+    public function test_similar_album_suggestions_use_only_own_high_ratings_and_local_genres(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        [$liked, $candidate, $listened, $otherLiked, $unrelated] = Album::factory()->count(5)->create()->all();
+        $now = now();
+        $genre = DB::table('genres')->insertGetId(['name' => 'shoegaze', 'created_at' => $now, 'updated_at' => $now]);
+        $otherGenre = DB::table('genres')->insertGetId(['name' => 'jazz', 'created_at' => $now, 'updated_at' => $now]);
+        foreach ([$liked, $candidate, $listened] as $album) {
+            DB::table('album_genres')->insert(['album_id' => $album->id, 'genre_id' => $genre, 'vote_count' => 3]);
+        }
+        foreach ([$otherLiked, $unrelated] as $album) {
+            DB::table('album_genres')->insert(['album_id' => $album->id, 'genre_id' => $otherGenre, 'vote_count' => 3]);
+        }
+        $user->albumRatings()->create(['album_id' => $liked->id, 'score' => 9]);
+        $other->albumRatings()->create(['album_id' => $otherLiked->id, 'score' => 10]);
+        $user->listeningEvents()->create(['album_id' => $listened->id, 'listened_at' => $now]);
+        $this->asAccount($user)->getJson(self::API.'/suggestions')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.album.mbid', $candidate->musicbrainz_id)->assertJsonPath('data.0.matching_genres', 1);
+        Http::assertNothingSent();
+    }
+}

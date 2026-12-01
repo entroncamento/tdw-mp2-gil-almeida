@@ -130,6 +130,7 @@ class LibraryActivityController extends Controller
         return [
             'id' => $event->getKey(),
             'listened_at' => $event->listened_at->toIso8601String(),
+            'recommended_by' => $event->relationLoaded('recommendation') ? $event->recommendation?->sender?->name : null,
             'album' => new AlbumResource($event->album),
         ];
     }
@@ -144,12 +145,29 @@ class LibraryActivityController extends Controller
         $input = $request->validate([
             'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
             'offset' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
+            'source' => ['sometimes', 'in:all,self,friend'],
+            'friend' => ['sometimes', 'required', 'string', 'max:255'],
+            'sort' => ['sometimes', 'in:newest,oldest,rating'],
         ]);
         $limit = (int) ($input['limit'] ?? 25);
         $offset = (int) ($input['offset'] ?? 0);
+        if ($order === 'listened_at' && ($input['source'] ?? 'all') !== 'all') {
+            $input['source'] === 'friend' ? $query->whereNotNull('recommendation_id') : $query->whereNull('recommendation_id');
+        }
+        if ($order === 'listened_at' && isset($input['friend'])) {
+            $query->whereHas('recommendation.sender', fn ($query) => $query->where('name', $input['friend']));
+        }
         $total = (clone $query)->count();
-        $entries = $query->with(['album.artists', 'album.genres'])
-            ->orderByDesc($order)->orderByDesc('id')
+        if ($order === 'updated_at' && ($input['sort'] ?? 'newest') === 'rating') {
+            $query->orderByDesc('score');
+        }
+        $direction = ($input['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc';
+        $relations = ['album.artists', 'album.genres'];
+        if ($order === 'listened_at') {
+            $relations[] = 'recommendation.sender:id,name';
+        }
+        $entries = $query->with($relations)
+            ->orderBy($order, $direction)->orderBy('id', $direction)
             ->offset($offset)->limit($limit)->get();
         $next = $offset + $entries->count();
 

@@ -27,6 +27,7 @@ export function AppHeader({ activePage }: { activePage?: Page }) {
               {item.label}
             </Link>
           ))}
+          {auth.status !== "disabled" && <Link to="/friends" className={activePage === "Friends" ? "nav-link active" : "nav-link"} aria-current={activePage === "Friends" ? "location" : undefined}>Friends</Link>}
         </nav>
         {auth.status === "disabled" ? <span className="release-label">v0.1 · Preview</span>
           : auth.status === "checking" ? <span className="release-label" role="status">Checking session…</span>

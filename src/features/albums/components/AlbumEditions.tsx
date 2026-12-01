@@ -2,6 +2,7 @@ import { useState } from "react";
 import { RequestErrorState } from "../../../components/content-states";
 import { useAlbumReleases, useReleaseDetails } from "../../catalogue/hooks/useCatalogueQueries";
 import type { ReleaseSummary } from "../../../types/album";
+import { AddCollectionCopy } from "../../library/LibraryActions";
 import { Tracklist } from "./Tracklist";
 
 function editionLabel(edition: ReleaseSummary) {
@@ -54,7 +55,7 @@ export function AlbumEditions({ groupId }: { groupId: string }) {
         <span>{items.length ? `${offset + 1}–${offset + items.length}` : "0"} of {result.data.total.toLocaleString("en-GB")}</span>
         <button type="button" disabled={result.data.nextOffset === null} onClick={() => { if (result.data.nextOffset !== null) nextPage(result.data.nextOffset); }}>Next</button>
       </div>}
-      {selected && <EditionTracks key={selected.id} id={selected.id} />}
+      {selected && <><AddCollectionCopy mbid={selected.id} /><EditionTracks key={selected.id} id={selected.id} /></>}
     </>}
   </section>;
 }

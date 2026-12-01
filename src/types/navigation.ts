@@ -1,4 +1,4 @@
-export type Page = "Explore" | "Library" | "About";
+export type Page = "Explore" | "Library" | "About" | "Friends";
 
 export type AlbumReturnPath = "/" | "/library" | `/?${string}` | `/library?${string}`;
 

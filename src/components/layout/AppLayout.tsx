@@ -11,6 +11,7 @@ export function AppLayout() {
   }, [pathname]);
 
   const activePage = pathname === "/library" ? "Library"
+    : pathname === "/friends" ? "Friends"
     : pathname === "/about" ? "About"
     : pathname === "/" ? "Explore"
     : pathname.startsWith("/albums/") ? (isLibraryReturnPath(albumReturnPath(state)) ? "Library" : "Explore")

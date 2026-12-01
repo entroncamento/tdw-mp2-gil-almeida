@@ -24,6 +24,11 @@ class ListeningEvent extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function recommendation(): BelongsTo
+    {
+        return $this->belongsTo(Recommendation::class);
+    }
+
     public function album(): BelongsTo
     {
         return $this->belongsTo(Album::class);

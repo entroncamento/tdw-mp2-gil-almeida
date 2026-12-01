@@ -1785,3 +1785,24 @@ h1 {
   .live-library-row .library-action, .live-library-row .library-open { grid-column: 2; }
   .live-library-row .library-open { display: inline-block; }
 }
+
+/* Private archive and social controls */
+.archive-controls { display: grid; gap: 10px; margin-block: 12px; min-width: 0; }
+.archive-controls fieldset { display: grid; gap: 12px; border: 0; min-width: 0; }
+.archive-controls label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.archive-controls input, .archive-controls textarea, .archive-controls select { width: 100%; min-width: 0; padding: 9px; color: var(--text); background: var(--surface); border: 1px solid var(--border-light); font: inherit; }
+.archive-controls summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.copy-notes { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.social-page { padding-block: 48px 72px; min-height: 65vh; }
+.social-panel { margin-top: 32px; border-top: 1px solid var(--border); padding-top: 22px; }
+.social-panel > h2 { margin-bottom: 12px; }
+.social-panel > .archive-controls { max-width: 560px; }
+.social-list { list-style: none; padding: 0; }
+.social-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; padding-block: 16px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.social-list .auth-actions { margin-top: 0; }
+.social-list .recommendation-row { display: grid; grid-template-columns: 62px minmax(0,1fr) minmax(0, 1fr); }
+.social-feedback { color: var(--accent); margin-top: 16px; }
+@media (max-width:760px) { .social-list .recommendation-row { grid-template-columns: 58px minmax(0,1fr); } .recommendation-row .auth-actions { grid-column: 2; } }
+.library-toolbar > .archive-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0; }
+.library-toolbar > .archive-controls form { display: flex; gap: 6px; align-items: end; }
+@media (max-width:760px) { .live-library-row > div:last-child { grid-column: 2; } }

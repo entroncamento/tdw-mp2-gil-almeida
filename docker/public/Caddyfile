@@ -1,0 +1,15 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$SPINE_DOMAIN} {
+	import /etc/caddy/access.caddy
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options nosniff
+	request_body {
+		max_size 68157440
+	}
+	reverse_proxy web:80 {
+		header_up -Authorization
+	}
+}

@@ -8,6 +8,7 @@ use App\Models\Album;
 use App\Models\AlbumRating;
 use App\Models\ListeningEvent;
 use App\Services\Catalogue\CatalogueService;
+use App\Services\Library\IdempotentCreation;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class LibraryActivityController extends Controller
         return $this->page($request, $request->user()->listeningEvents(), 'listened_at', fn (ListeningEvent $event) => $this->eventData($event));
     }
 
-    public function recordListen(Request $request, string $mbid, CatalogueService $catalogue): JsonResponse
+    public function recordListen(Request $request, string $mbid, CatalogueService $catalogue, IdempotentCreation $creation): JsonResponse
     {
         if (! Str::isUuid($mbid)) {
             return $this->error('invalid_mbid', 'Invalid MusicBrainz ID.', 422);
@@ -34,19 +35,20 @@ class LibraryActivityController extends Controller
         $input = $request->validate([
             'listened_at' => ['bail', 'sometimes', 'required', 'string', 'date', 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/D', 'before_or_equal:now'],
         ]);
-        $listenedAt = isset($input['listened_at']) ? Carbon::parse($input['listened_at'])->utc()->startOfSecond() : now()->utc()->startOfSecond();
+        $listenedAt = isset($input['listened_at']) ? Carbon::parse($input['listened_at'])->utc() : null;
         $mbid = strtolower($mbid);
+        $events = $request->user()->listeningEvents();
 
-        return $this->resolve(function () use ($request, $mbid, $catalogue, $listenedAt) {
-            $album = $this->localAlbum($mbid, $catalogue);
-            $event = $request->user()->listeningEvents()->create([
-                'album_id' => $album->getKey(),
-                'listened_at' => $listenedAt,
-            ]);
-            $event->setRelation('album', $album->loadMissing(['artists', 'genres']));
-
-            return response()->json(['data' => $this->eventData($event)], 201)->header('Cache-Control', 'no-store');
-        }, true);
+        return $this->resolve(fn () => $creation->run(
+            $request, 'listen', [$mbid, $listenedAt?->format('Y-m-d\TH:i:s.u\Z')], $events,
+            fn () => $events->create([
+                'album_id' => $this->localAlbum($mbid, $catalogue)->getKey(),
+                'listened_at' => ($listenedAt ?? now()->utc())->startOfSecond(),
+            ]),
+            fn (ListeningEvent $event) => response()->json([
+                'data' => $this->eventData($event->loadMissing(['album.artists', 'album.genres'])),
+            ], 201)->header('Cache-Control', 'no-store'),
+        ), true);
     }
 
     public function deleteListen(Request $request, string $event): Response|JsonResponse

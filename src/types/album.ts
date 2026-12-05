@@ -32,6 +32,7 @@ export type Track = {
 export type AlbumDetails = {
   type: string;
   genres: string[];
+  artistCredits?: { id?: string; name: string; joinPhrase: string }[];
   tracks?: Track[];
   relatedAlbumIds: AlbumId[];
 };

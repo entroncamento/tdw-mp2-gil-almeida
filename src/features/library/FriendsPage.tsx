@@ -2,13 +2,16 @@ import { useState, type FormEvent } from "react";
 import { ActionDialog } from "../../components/ui/ActionDialog";
 import { useFeedback } from "../../components/ui/Feedback";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthProvider";
-import { usePrivateAction } from "./LibraryActions";
+import { RecommendedListen, usePrivateAction } from "./LibraryActions";
 import { getFriendCode, friends, recommendations, rotateFriendCode, inviteFriend, acceptFriend, removeFriend, sendRecommendation, respondRecommendation, suggestions } from "./socialApi";
 import { isMusicBrainzId } from "../../utils/musicbrainzId";
 import { isSessionError } from "./libraryApi";
 import { AlbumArtwork } from "../catalogue/components/AlbumArtwork";
+import type { Album } from "../../types/album";
+import type { Recommendation } from "./socialApi";
+import { recommendationActions, recommendationSections } from "./recommendationPresentation";
 
 export function FriendsPage() {
   const auth = useAuth();
@@ -21,10 +24,14 @@ function FriendsForUser({ userId }: { userId: number }) {
   const auth = useAuth();
   const action = usePrivateAction(userId);
   const notify = useFeedback();
+  const queryClient = useQueryClient();
+  const [dismissing, setDismissing] = useState<Recommendation | null>(null);
+  const [draftMessage, setDraftMessage] = useState("");
   const [removing, setRemoving] = useState<{id: number; name: string} | null>(null);
   const [params, setParams] = useSearchParams();
   const mbid = params.get("album") ?? "";
   const selecting = isMusicBrainzId(mbid);
+  const selectedAlbum = selecting ? queryClient.getQueryData<{ album: Album }>(["catalogue", "album", mbid])?.album : undefined;
   const [friendOffset, setFriendOffset] = useState(0);
   const [recOffset, setRecOffset] = useState(0);
   const [direction, setDirection] = useState<"incoming" | "outgoing">("incoming");
@@ -46,36 +53,67 @@ function FriendsForUser({ userId }: { userId: number }) {
   }
   function recommend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const input = new FormData(event.currentTarget);
-    void action.run(() => sendRecommendation(userId, Number(input.get("friend")), mbid, String(input.get("message") ?? "")), "Recommendation sent or already exists.").then(ok => { if(ok) { setParams({}); setRecOffset(0); setDirection("outgoing"); } });
+    void action.run(() => sendRecommendation(userId, Number(input.get("friend")), mbid, String(input.get("message") ?? "")), "Recommendation sent or already exists.").then(ok => { if(ok) { setParams({}); setDraftMessage(""); setRecOffset(0); setDirection("outgoing"); } });
   }
   return <main className="shell social-page">
     <header className="social-heading"><p className="eyebrow">LISTENING CIRCLE / FRIENDS</p><h1>Passed hand to hand.</h1><p className="intro-copy">Recommendations from people whose taste you trust.</p></header>
     {action.message && <p role="status" className="social-feedback">{action.message}</p>}{action.error && <p role="alert" className="auth-error">{action.error}</p>}
     {auth.busy ? <p role="status">Checking account…</p> : <>
-    {selecting && <div className="recommendation-banner" role="status"><p>Ready to recommend a record. Choose an accepted friend in Your connections.</p><Link to={`/albums/${mbid}`}>View selected record</Link></div>}
+    {selecting && <section className="handoff-composer" aria-labelledby="handoff-title">
+      <div className="handoff-record">
+        {selectedAlbum && <Link to={`/albums/${mbid}`} className="library-artwork"><AlbumArtwork album={selectedAlbum}/></Link>}
+        <div><p className="eyebrow">A RECORD FOR SOMEONE</p><h2 id="handoff-title">{selectedAlbum?.title ?? "Pass a record on."}</h2>
+          {selectedAlbum && <p>{selectedAlbum.artist}</p>}<Link className="text-action" to={`/albums/${mbid}`}>View selected record →</Link></div>
+      </div>
+      <div>{people.isPending ? <p role="status">Loading connections…</p> : people.isError ? errorBlock(people.error, () => void people.refetch()) : <form key={mbid} className="archive-controls handoff-form" onSubmit={recommend}>
+        <fieldset disabled={action.disabled || !people.data.items.some(friend => friend.status === "accepted")}>
+          <label>Pass it to<select name="friend" key={friendOffset} required defaultValue=""><option value="" disabled>Choose a friend</option>{people.data.items.filter(friend => friend.status === "accepted").map(friend => <option key={friend.id} value={friend.id}>{friend.name}</option>)}</select></label>
+          <label>Why this record? <textarea name="message" placeholder="Something about this made me think of you…" maxLength={500} rows={3} value={draftMessage} onChange={event => setDraftMessage(event.currentTarget.value)}/><span className="handoff-count">{draftMessage.length}/500 · optional</span></label>
+          <button className="auth-submit" type="submit">{action.pending ? "Sending…" : "Pass this record on →"}</button>
+        </fieldset>
+        {!people.data.items.some(friend => friend.status === "accepted") && <p className="auth-note">No accepted friends on this page. Browse your connections or invite someone below.</p>}
+      </form>}
+      <button type="button" className="text-action" disabled={action.disabled} onClick={() => { setParams({}); setDraftMessage(""); }}>Cancel recommendation</button></div>
+    </section>}
     <div className="social-grid"><section className="social-panel social-inbox"><h2>Recommendations</h2><div className="library-tabs">{(["incoming", "outgoing"] as const).map(value => <button key={value} aria-pressed={direction === value} onClick={() => { setDirection(value); setRecOffset(0); }}>{value === "incoming" ? "Received" : "Sent"}</button>)}</div>
       {recs.isPending ? <p role="status">Loading…</p> : recs.isError ? errorBlock(recs.error, () => void recs.refetch()) : <>
-      {!recs.data.items.length && <p className="auth-note">No recommendations on this page.</p>}
-      <ul className="social-list">{recs.data.items.map(rec => <li key={rec.id} className="recommendation-row"><Link to={`/albums/${rec.album.id}`} className="library-artwork"><AlbumArtwork album={rec.album}/></Link><div><h3><Link to={`/albums/${rec.album.id}`}>{rec.album.title}</Link></h3><p>{rec.album.artist}</p><p className="auth-note">{direction === "incoming" ? `From ${rec.sender}` : `To ${rec.recipient}`} · {rec.status}</p>{rec.message && <p className="copy-notes">{rec.message}</p>}</div>
-      {direction === "incoming" && rec.status !== "dismissed" && <div className="auth-actions">{(rec.status === "pending" || rec.status === "saved") && <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => respondRecommendation(userId, rec.id, "save"), "Saved to listening queue.")}>{rec.status === "saved" ? "Save again" : "Save to queue"}</button>}<button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => respondRecommendation(userId, rec.id, "listen"), "Listen recorded with recommendation credit.")}>Log a listen</button>{rec.status === "pending" && <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => respondRecommendation(userId, rec.id, "dismiss"), "Recommendation dismissed.")}>Dismiss</button>}</div>}</li>)}</ul>
+      {!recs.data.items.length && <div className="social-empty"><p>{direction === "incoming" ? "Nothing passed your way yet." : "Nothing sent yet."}</p><p className="auth-note">{direction === "incoming" ? "Connect with a friend to exchange records." : "Find a record and recommend it to someone in your circle."}</p>{direction === "outgoing" && <Link className="text-action" to="/">Find a record →</Link>}</div>}
+      {(() => {
+        const renderRecord = (rec: Recommendation) => {
+          const available = recommendationActions(rec.status);
+          return <li key={rec.id} className="recommendation-row handoff-row">
+            <Link to={`/albums/${rec.album.id}`} className="library-artwork"><AlbumArtwork album={rec.album}/></Link>
+            <div className="recommendation-copy"><p className="recommendation-byline"><span className="handoff-person">{direction === "incoming" ? "From" : "To"} <strong>{direction === "incoming" ? rec.sender : rec.recipient}</strong></span><span>{rec.status === "pending" ? (direction === "incoming" ? "New" : "Sent") : rec.status === "saved" ? "Saved" : rec.status === "listened" ? "Listened" : "Dismissed"}</span></p>
+              <h3><Link to={`/albums/${rec.album.id}`}>{rec.album.title}</Link></h3><p className="recommendation-artist">{rec.album.artist}{rec.album.year ? ` · ${rec.album.year}` : ""}</p>
+              {rec.message && <blockquote className="handoff-note">{rec.message}</blockquote>}</div>
+            {direction === "incoming" && available.listen && <div className="auth-actions handoff-actions">
+              <RecommendedListen userId={userId} recommendationId={rec.id} sharedAction={action} label={rec.status === "listened" ? "Log another listen" : "Log a listen"}/>
+              {available.save && <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => respondRecommendation(userId, rec.id, "save"), "Saved to listening queue.")}>{rec.status === "saved" ? "Save again" : "Save to queue"}</button>}
+              {available.dismiss && <button className="text-action" disabled={action.disabled} onClick={() => setDismissing(rec)}>Dismiss</button>}
+            </div>}
+          </li>;
+        };
+        return direction === "incoming" ? recommendationSections(recs.data.items).map(section => <section className="handoff-section" key={section.status}><header><h3>{section.label}</h3><span>{section.items.length} on this page</span></header><p className="auth-note">{section.description}</p><ul className="social-list">{section.items.map(renderRecord)}</ul></section>) : <ul className="social-list">{recs.data.items.map(renderRecord)}</ul>;
+      })()}
       <Pager offset={recOffset} next={recs.data.nextOffset} change={setRecOffset}/></>}
     </section>
 
-    <aside className="social-circle"><section className="social-panel"><h2>Your invite code</h2><p className="auth-note">Share only with people you want to connect with. Generating a new code invalidates the previous one.</p>
-      {code.isPending ? <p role="status">Loading…</p> : code.isError ? errorBlock(code.error, () => void code.refetch()) : <>{code.data && <div className="archive-controls"><label>Your code<input readOnly value={code.data} onFocus={event => event.currentTarget.select()} /></label><button className="auth-secondary" type="button" onClick={() => void copyCode()}>Copy code</button></div>}<button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => rotateFriendCode(userId), "Invite code generated.")}>{code.data ? "Generate new code" : "Generate invite code"}</button></>}
-      <form className="archive-controls" onSubmit={invite}><fieldset disabled={action.disabled}><label>Friend's invite code<input name="code" required maxLength={36} autoComplete="off" /></label><button className="auth-submit" type="submit">Send friend request</button></fieldset></form>
-    </section>
+    <aside className="social-circle">
     <section className="social-panel"><h2>Your connections</h2>
       {people.isPending ? <p role="status">Loading…</p> : people.isError ? errorBlock(people.error, () => void people.refetch()) : <>
       {!people.data.items.length && <p className="auth-note">No connections on this page.</p>}
-      <ul className="social-list">{people.data.items.map(friend => <li key={friend.id}><div><strong>{friend.name}</strong><p className="auth-note">{friend.status === "incoming" ? "Request received" : friend.status === "outgoing" ? "Request sent" : "Connected"}</p></div><div className="auth-actions">{friend.status === "incoming" && <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => acceptFriend(userId, friend.id), "Friend request accepted.")}>Accept</button>}<button className="auth-secondary" disabled={action.disabled} onClick={() => { setRemoving({ id: friend.id, name: friend.name }); }}>{friend.status === "incoming" ? "Decline" : friend.status === "outgoing" ? "Cancel request" : "Remove friend"}</button></div></li>)}</ul>
-      {selecting && <form className="archive-controls" onSubmit={recommend}><fieldset disabled={action.disabled || !people.data.items.some(friend => friend.status === "accepted")}><h3>Recommend selected album</h3><Link to={`/albums/${mbid}`}>View album</Link><label>Choose a friend<select name="friend" required defaultValue=""><option value="" disabled>Select friend on this page</option>{people.data.items.filter(friend => friend.status === "accepted").map(friend => <option key={friend.id} value={friend.id}>{friend.name}</option>)}</select></label><label>Message (optional)<textarea name="message" maxLength={500} rows={3}/></label><button className="auth-submit" type="submit">Send recommendation</button></fieldset><button type="button" className="auth-secondary" onClick={() => setParams({})}>Cancel recommendation</button></form>}
+      <ul className="social-list">{people.data.items.map(friend => <li key={friend.id}><div><strong>{friend.publicProfileId ? <Link to={`/profiles/${friend.publicProfileId}`}>{friend.name}</Link> : friend.name}</strong><p className="auth-note">{friend.status === "incoming" ? "Request received" : friend.status === "outgoing" ? "Request sent" : "Connected"}</p></div><div className="auth-actions">{friend.status === "incoming" && <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => acceptFriend(userId, friend.id), "Friend request accepted.")}>Accept</button>}<button className="auth-secondary" disabled={action.disabled} onClick={() => { setRemoving({ id: friend.id, name: friend.name }); }}>{friend.status === "incoming" ? "Decline" : friend.status === "outgoing" ? "Cancel request" : "Remove friend"}</button></div></li>)}</ul>
       <Pager offset={friendOffset} next={people.data.nextOffset} change={setFriendOffset}/></>}
     </section>
+    <details className="social-panel invite-panel"><summary>Invite a friend <span aria-hidden="true">+</span></summary><p className="auth-note">Share only with people you want to connect with. Generating a new code invalidates the previous one.</p>
+      {code.isPending ? <p role="status">Loading…</p> : code.isError ? errorBlock(code.error, () => void code.refetch()) : <>{code.data && <div className="archive-controls"><label>Your code<input readOnly value={code.data} onFocus={event => event.currentTarget.select()} /></label><button className="auth-secondary" type="button" onClick={() => void copyCode()}>Copy code</button></div>}<button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => rotateFriendCode(userId), "Invite code generated.")}>{code.data ? "Generate new code" : "Generate invite code"}</button></>}
+      <form className="archive-controls" onSubmit={invite}><fieldset disabled={action.disabled}><label>Friend's invite code<input name="code" required maxLength={36} autoComplete="off" /></label><button className="auth-submit" type="submit">Send friend request</button></fieldset></form>
+    </details>
     </aside>
     </div><section className="social-panel"><h2>Explore similar albums</h2><p className="auth-note">Local catalogue matches based on genres of albums you rated 8/10 or higher.</p>
       {suggested.isPending ? <p role="status">Loading…</p> : suggested.isError ? errorBlock(suggested.error, () => void suggested.refetch()) : <>{!suggested.data.length && <p className="auth-note">No matches yet. Rate albums and explore more of the catalogue.</p>}<ul className="social-list">{suggested.data.map(item => <li key={item.album.id}><div><strong><Link to={`/albums/${item.album.id}`}>{item.album.title}</Link></strong><p>{item.album.artist}</p></div><p className="auth-note">{item.matchingGenres} matching genres</p></li>)}</ul></>}
     </section></>}
+    {dismissing && <ActionDialog title="Dismiss this recommendation?" busy={action.pending} onClose={() => setDismissing(null)}><p>Dismiss {dismissing.album.title} from {dismissing.sender}? This cannot be undone.</p><div className="auth-actions"><button className="auth-secondary" disabled={action.disabled} onClick={() => setDismissing(null)}>Keep record</button><button className="danger-action" disabled={action.disabled} onClick={() => void action.run(() => respondRecommendation(userId, dismissing.id, "dismiss"), "Recommendation dismissed.").then(ok => { if (ok) setDismissing(null); })}>Dismiss recommendation</button></div>{action.error && <p role="alert" className="auth-error">{action.error}</p>}</ActionDialog>}
     {removing && <ActionDialog title="Remove connection?" busy={action.pending} onClose={() => setRemoving(null)}><p>Remove your connection with {removing.name}?</p><div className="auth-actions"><button className="auth-secondary" disabled={action.disabled} onClick={() => setRemoving(null)}>Cancel</button><button className="danger-action" disabled={action.disabled} onClick={() => void action.run(() => removeFriend(userId, removing.id), "Connection removed.").then(ok => { if(ok) setRemoving(null); })}>Remove connection</button></div>{action.error && <p role="alert" className="auth-error">{action.error}</p>}</ActionDialog>}
   </main>;
 }

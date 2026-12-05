@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Album;
+use App\Models\Release;
 use App\Services\MusicBrainz\AlbumImporter;
 use App\Services\MusicBrainz\MusicBrainzTransport;
 use App\Services\MusicBrainz\ReleaseImporter;
@@ -9,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class CatalogueApiTest extends TestCase
@@ -80,6 +83,24 @@ class CatalogueApiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_public_artist_metadata_uses_musicbrainz_and_shared_cache(): void
+    {
+        Http::fake([self::URL.'/artist/*' => Http::response([
+            'id' => self::ARTIST,
+            'name' => 'Example artist',
+            'disambiguation' => 'Experimental duo',
+            'genres' => [['name' => 'art rock']],
+        ])]);
+
+        for ($i = 0; $i < 2; $i++) {
+            $this->getJson(self::API.'/artists/'.self::ARTIST)->assertOk()
+                ->assertJsonPath('data.id', self::ARTIST)
+                ->assertJsonPath('data.genres.0.name', 'art rock')
+                ->assertJsonPath('data.disambiguation', 'Experimental duo');
+        }
+        Http::assertSentCount(1);
+    }
+
     public function test_first_album_read_returns_ok_and_reuses_persisted_data(): void
     {
         $payload = $this->albumPayload();
@@ -106,6 +127,52 @@ class CatalogueApiTest extends TestCase
         $this->assertDatabaseCount('releases', 1);
         $this->getJson($url)->assertOk()->assertJsonPath('data.mbid', self::RELEASE);
         Http::assertSentCount(1);
+    }
+
+    public function test_public_import_quota_is_shared_across_details_and_preserves_local_reads(): void
+    {
+        $album = Album::factory()->create();
+        $release = Release::factory()->create();
+        $stale = Album::factory()->create(['last_synced_at' => now()->subDays(2)]);
+        Http::fake([self::URL.'/*' => Http::response([], 404)]);
+
+        $locked = (string) Str::uuid();
+        $lock = Cache::store('database')->lock('catalogue:refresh:album:'.$locked, 120);
+        $this->assertTrue($lock->get());
+        try {
+            $this->getJson(self::API.'/albums/'.$locked)->assertServiceUnavailable();
+        } finally {
+            $lock->release();
+        }
+
+        for ($i = 0; $i < 12; $i++) {
+            $this->getJson(self::API.'/albums/'.$album->musicbrainz_id)->assertOk();
+            $this->getJson(self::API.'/releases/'.$release->musicbrainz_id)->assertOk();
+            $this->getJson(self::API.'/albums/'.Str::uuid())->assertNotFound();
+        }
+
+        $missingRelease = self::API.'/releases/'.Str::uuid();
+        $this->getJson($missingRelease)->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->getJson(self::API.'/albums/'.$stale->musicbrainz_id.'?metadata=1')->assertOk();
+        $this->getJson(self::API.'/releases/'.$release->musicbrainz_id)->assertOk();
+        Http::assertSentCount(12);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.1'])->getJson($missingRelease)->assertNotFound();
+        Http::assertSentCount(13);
+    }
+
+    public function test_public_detail_limit_is_shared_even_for_local_reads(): void
+    {
+        $album = Album::factory()->create();
+        $release = Release::factory()->create();
+        Http::fake();
+
+        for ($i = 0; $i < 120; $i++) {
+            $this->getJson(self::API.'/albums/'.$album->musicbrainz_id)->assertOk();
+        }
+
+        $this->getJson(self::API.'/releases/'.$release->musicbrainz_id)->assertTooManyRequests()->assertHeader('Retry-After');
+        Http::assertNothingSent();
     }
 
     public function test_search_response_contains_pagination_and_cache_metadata(): void

@@ -36,7 +36,7 @@ export function CommandPalette() {
     if (value) { const term = value.slice(0,120); setRecent(old => [term, ...old.filter(item => item.toLowerCase() !== term.toLowerCase())].slice(0,5)); go(`/?${new URLSearchParams({ q: term })}`); }
   }
   return <>
-    <button ref={trigger} className="command-trigger" type="button" onClick={open} aria-haspopup="dialog"><span aria-hidden="true">⌕</span> Search <kbd>Ctrl / ⌘ K</kbd></button>
+    <button ref={trigger} className="command-trigger" type="button" onClick={open} aria-haspopup="dialog" aria-label="Search" aria-keyshortcuts="Control+k Meta+k"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.4 15.4 5 5"/></svg><span className="header-action-label">Search</span></button>
     <dialog ref={dialog} className="command-dialog" aria-labelledby="command-title" onClose={() => { const previous = previousFocus.current; if (previous?.isConnected) previous.focus(); else trigger.current?.focus(); }} onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
       <div className="command-content">
         <div className="command-heading"><h2 id="command-title">Find a record</h2><button className="auth-secondary" type="button" onClick={() => dialog.current?.close()} aria-label="Close search">Esc ×</button></div>

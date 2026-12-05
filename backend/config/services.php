@@ -20,6 +20,13 @@ return [
         'timeout' => 15,
     ],
 
+    'groq' => [
+        'key' => env('GROQ_API_KEY'),
+        'model' => env('GROQ_MODEL', 'openai/gpt-oss-20b'),
+    ],
+
+    'lastfm' => ['key' => env('LASTFM_API_KEY')],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

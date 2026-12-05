@@ -48,7 +48,17 @@ class MusicBrainzClient
         return $response;
     }
 
-    public function releaseGroup(string $mbid): array
+    public function releaseGroup(string $mbid, bool $ratingsOnly = false, ?UpstreamDeadline $deadline = null): array
+    {
+        return $this->lookupReleaseGroup($mbid, $ratingsOnly ? 'ratings' : 'artist-credits+genres', $deadline, $ratingsOnly);
+    }
+
+    public function ratedAlbumCandidate(string $mbid, UpstreamDeadline $deadline): array
+    {
+        return $this->lookupReleaseGroup($mbid, 'ratings+artist-credits+releases', $deadline, true);
+    }
+
+    private function lookupReleaseGroup(string $mbid, string $includes, ?UpstreamDeadline $deadline, bool $shortTimeout): array
     {
         if (! Str::isUuid($mbid)) {
             throw new InvalidArgumentException('Invalid MusicBrainz ID.');
@@ -65,15 +75,17 @@ class MusicBrainzClient
         $response = app(MusicBrainzTransport::class)->send(
             fn () => Http::baseUrl(config('services.musicbrainz.base_url'))
                 ->acceptJson()
+                ->when($deadline !== null, fn ($request) => $request->withoutRedirecting())
                 ->withHeaders([
                     'User-Agent' => "Rotation/0.1.0 ($contact)",
                 ])
-                ->connectTimeout(5)
-                ->timeout(config('services.musicbrainz.timeout'))
+                ->connectTimeout($deadline?->timeout(3) ?? 5)
+                ->timeout($deadline?->timeout(3) ?? ($shortTimeout ? 3 : config('services.musicbrainz.timeout')))
                 ->get('/release-group/'.$mbid, [
-                    'inc' => 'artist-credits+genres',
+                    'inc' => $includes,
                     'fmt' => 'json',
-                ])
+                ]),
+            $deadline,
         )->throw()->json();
 
         if (! is_array($response)) {

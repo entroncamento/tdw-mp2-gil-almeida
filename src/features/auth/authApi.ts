@@ -1,4 +1,6 @@
-export type AuthUser = { id: number; name: string; email: string };
+import { avatarPreset, type AvatarPreset } from "../profile/avatarPresets";
+
+export type AuthUser = { id: number; name: string; email: string; avatar_preset?: AvatarPreset | null };
 export type LoginInput = { email: string; password: string };
 export type RegisterInput = LoginInput & { name: string; password_confirmation: string };
 
@@ -44,7 +46,7 @@ async function profile(response: Response): Promise<AuthUser> {
   if (payload && typeof payload === "object" && "data" in payload && payload.data && typeof payload.data === "object") {
     const user = payload.data as Partial<AuthUser>;
     if (typeof user.id === "number" && Number.isSafeInteger(user.id) && typeof user.name === "string" && typeof user.email === "string") {
-      return { id: user.id, name: user.name, email: user.email };
+      return { id: user.id, name: user.name, email: user.email, ...("avatar_preset" in user ? { avatar_preset: avatarPreset(user.avatar_preset) } : {}) };
     }
   }
   throw new AuthError(502, "Invalid account response.");

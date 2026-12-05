@@ -1,7 +1,7 @@
 import { libraryAlbum, LibraryError, privateRead, privateWrite } from "./libraryApi";
 import type { Album } from "../../types/album";
 
-export type Friendship = { id: number; name: string; status: "incoming" | "outgoing" | "accepted" };
+export type Friendship = { id: number; publicProfileId?: number; name: string; status: "incoming" | "outgoing" | "accepted" };
 export type Recommendation = { id: number; sender: string; recipient: string; message: string | null; status: "pending" | "saved" | "dismissed" | "listened"; album: Album };
 export type SocialPage<T> = { items: T[]; nextOffset: number | null };
 const root = "/api/v1/social";
@@ -26,7 +26,7 @@ export async function friends(user: number, offset: number, signal?: AbortSignal
   return page(await privateRead(user, `${root}/friends?offset=${offset}`, signal), offset, value => {
     const row = object(value); const status = row.status;
     if (status !== "incoming" && status !== "outgoing" && status !== "accepted") throw malformed();
-    return { id: numericId(row.id), name: text(row.name), status };
+    return { id: numericId(row.id), name: text(row.name), status, ...(row.public_profile_id == null ? {} : { publicProfileId: numericId(row.public_profile_id) }) };
   });
 }
 export async function recommendations(user: number, direction: "incoming" | "outgoing", offset: number, signal?: AbortSignal): Promise<SocialPage<Recommendation>> {
@@ -41,7 +41,7 @@ export const inviteFriend = (user: number, code: string) => privateWrite(user, `
 export const acceptFriend = (user: number, id: number) => privateWrite(user, `${root}/friends/${numericId(id)}/accept`, "PUT");
 export const removeFriend = (user: number, id: number) => privateWrite(user, `${root}/friends/${numericId(id)}`, "DELETE");
 export const sendRecommendation = (user: number, id: number, mbid: string, message: string) => privateWrite(user, `${root}/recommendations`, "POST", { friendship_id: numericId(id), album_mbid: mbid, message });
-export const respondRecommendation = (user: number, id: number, action: "save" | "dismiss" | "listen") => privateWrite(user, `${root}/recommendations/${numericId(id)}/${action}`, action === "listen" ? "POST" : "PUT");
+export const respondRecommendation = (user: number, id: number, action: "save" | "dismiss" | "listen", key?: string) => privateWrite(user, `${root}/recommendations/${numericId(id)}/${action}`, action === "listen" ? "POST" : "PUT", undefined, undefined, key);
 
 export async function suggestions(user: number, signal?: AbortSignal): Promise<{ album: Album; matchingGenres: number }[]> {
   const data = object(await privateRead(user, `${root}/suggestions`, signal)).data;

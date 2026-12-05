@@ -45,7 +45,7 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   return <AuthStatus>{auth.status === "authenticated" ? <Navigate to={returnTo} replace /> : (
     <main className="shell auth-page">
-      <p className="eyebrow">SPINE. / ACCOUNT</p>
+      <p className="eyebrow">SETTINGS / ACCOUNT</p>
       <h1>{registering ? "Start your archive." : "Welcome back."}</h1>
       <p className="intro-copy">{registering ? "Create an account to build your personal record archive." : "Sign in to your spine. account."}</p>
       <form className="auth-form" onSubmit={submit}>
@@ -69,15 +69,18 @@ export function RegisterPage() { return <AuthForm mode="register" />; }
 export function AccountPage() {
   const auth = useAuth();
   const [error, setError] = useState(false);
-  return <RequireAuth><main className="shell auth-page">
-    <p className="eyebrow">SPINE. / ACCOUNT</p>
-    <h1>Your account.</h1>
-    <dl className="auth-profile"><dt>Display name</dt><dd>{auth.user?.name}</dd><dt>Email</dt><dd>{auth.user?.email}</dd></dl>
-    {error && <p role="alert" className="auth-error">Unable to sign out. Check your session and try again.</p>}
-    <div className="auth-actions">
-      <Link to="/library" className="auth-submit">Open library</Link>
-      <button disabled={auth.busy} type="button" className="auth-secondary" onClick={() => { setError(false); void auth.refresh(); }}>Check session</button>
-      <button disabled={auth.busy} type="button" className="auth-secondary" onClick={async () => { setError(false); try { await auth.signOut(); } catch { setError(true); } }}>Sign out</button>
+  return <RequireAuth><main className="shell account-page">
+    <p className="eyebrow">SETTINGS / ACCOUNT</p>
+    <h1>Account</h1>
+    <div className="account-content">
+      <dl className="auth-profile"><dt>Display name</dt><dd>{auth.user?.name}</dd><dt>Email</dt><dd>{auth.user?.email}</dd></dl>
+      {error && <p role="alert" className="auth-error">Unable to sign out. Check your session and try again.</p>}
+      <div className="auth-actions">
+        <Link to="/profile" className="auth-submit">View profile</Link>
+        <Link to="/library" className="auth-secondary">Open library</Link>
+        <button disabled={auth.busy} type="button" className="auth-secondary" onClick={() => { setError(false); void auth.refresh(); }}>Check session</button>
+        <button disabled={auth.busy} type="button" className="auth-secondary" onClick={async () => { setError(false); try { await auth.signOut(); } catch { setError(true); } }}>Sign out</button>
+      </div>
     </div>
   </main></RequireAuth>;
 }

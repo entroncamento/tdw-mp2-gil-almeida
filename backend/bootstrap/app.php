@@ -14,7 +14,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $proxies = preg_split('/\s*,\s*/', (string) env('TRUSTED_PROXY_ADDRESSES', ''), -1, PREG_SPLIT_NO_EMPTY);
+        if ($proxies) {
+            $middleware->trustProxies(at: $proxies, headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

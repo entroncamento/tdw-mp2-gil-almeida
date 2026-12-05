@@ -1,4 +1,4 @@
-import { isExploreSort, isLibrarySort, type AlbumScope } from "../types/filters";
+import { isExploreSort, isLibrarySort, type AlbumScope, type ExploreSort } from "../types/filters";
 import { isLibrarySourceFilter, type LibraryView } from "../types/library";
 
 export const libraryViewValues = {
@@ -31,6 +31,10 @@ export function readLibraryFilters(params: URLSearchParams) {
     sortOrder: isLibrarySort(sort) ? sort : "newest" as const,
     source: activeView === "To Listen" && isLibrarySourceFilter(source) ? source : "all" as const,
   };
+}
+
+export function updateExploreSort(params: URLSearchParams, sort: ExploreSort) {
+  return updateParams(params, { sort: sort === "recent" ? null : sort, page: null, record: null });
 }
 
 // Clone the router's search parameters instead of mutating its shared object.

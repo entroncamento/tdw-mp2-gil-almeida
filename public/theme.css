@@ -1,0 +1,5 @@
+:root {
+  color-scheme: dark;
+  --background: #0b0b0a;
+  background-color: var(--background);
+}

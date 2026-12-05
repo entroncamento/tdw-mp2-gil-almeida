@@ -4,7 +4,7 @@ import { retrySeconds } from '../motion/retrySeconds';
 
 export function CatalogueRequestError({error,updatedAt,fetching,onRetry,title,compact = false}: {error: Error;updatedAt: number;fetching: boolean;onRetry: () => void;title?: string;compact?: boolean}) {
   const temporary = error instanceof CatalogueError && error.status === 503;
-  const hint = temporary ? error.retryAfterMs : undefined;
+  const hint = error instanceof CatalogueError ? error.retryAfterMs : undefined;
   const [now,setNow] = useState(Date.now);
   useEffect(() => {
     setNow(Date.now());

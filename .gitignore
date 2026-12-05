@@ -3,6 +3,7 @@ dist/
 build/
 .cache/
 .env*
+!docker/public/.env.example
 .vite/
 vite.config.*.timestamp-*
 *.tsbuildinfo

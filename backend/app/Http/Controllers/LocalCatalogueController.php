@@ -16,6 +16,7 @@ class LocalCatalogueController extends Controller
         $input = $request->validate([
             'query' => ['sometimes', 'nullable', 'string', 'max:120'],
             'scope' => ['sometimes', 'required', 'in:main,all'],
+            'sort' => ['sometimes', 'required', 'in:recent,release-year,artist'],
             'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
             'offset' => ['sometimes', 'required', 'integer', 'min:0', 'max:10000'],
         ]);
@@ -53,7 +54,19 @@ class LocalCatalogueController extends Controller
             $credits = DB::table('album_artists')->select('album_id');
             $this->matchField($credits, 'album_artists.credited_name', $term, $pattern, $fuzzy, false);
 
-            $matches = DB::query()->fromSub($titles->unionAll($names)->unionAll($credits), 'matches')
+            $candidates = $titles->unionAll($names)->unionAll($credits);
+            // A multi-word query can span the title and artist credits, in either order.
+            // Keep punctuation/wildcards literal and bound the number of token lookups.
+            $tokens = $fuzzy ? preg_split('/\s+/u', $term, -1, PREG_SPLIT_NO_EMPTY) : [];
+            if (count($tokens) >= 2 && count($tokens) <= 8) {
+                $combined = DB::table('albums')->selectRaw('id AS album_id, 4 AS match_rank, 1::real AS match_score');
+                foreach (array_unique($tokens) as $token) {
+                    $combined->whereIn('albums.id', $this->literalTokenMatches($token));
+                }
+                $candidates->unionAll($combined);
+            }
+
+            $matches = DB::query()->fromSub($candidates, 'matches')
                 ->selectRaw('album_id, MIN(match_rank) AS match_rank, MAX(match_score) AS match_score')
                 ->groupBy('album_id');
 
@@ -62,7 +75,12 @@ class LocalCatalogueController extends Controller
 
         $total = (clone $albums)->count();
         $albums->select('albums.*')->with('artists');
-        if ($term !== '') {
+        $sort = $input['sort'] ?? 'recent';
+        if ($sort === 'release-year') {
+            $albums->orderByRaw("substring(albums.first_release_date from '^[0-9]{4}') DESC NULLS LAST");
+        } elseif ($sort === 'artist') {
+            $albums->orderByRaw("(SELECT NULLIF(lower(trim(string_agg(aa.credited_name || aa.join_phrase, '' ORDER BY aa.position))), '') FROM album_artists aa WHERE aa.album_id = albums.id) ASC NULLS LAST");
+        } elseif ($term !== '') {
             $albums->orderBy('relevance.match_rank')->orderByDesc('relevance.match_score');
         }
         $items = $albums->orderByRaw('lower(albums.title)')->orderBy('albums.id')
@@ -92,6 +110,21 @@ class LocalCatalogueController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
+    /** Match a single literal token in any of the indexed catalogue fields. */
+    private function literalTokenMatches(string $token): Builder
+    {
+        $pattern = '%'.strtr($token, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $titles = DB::table('albums')->select('id AS album_id')
+            ->whereRaw("lower(albums.title) LIKE lower(?) ESCAPE '!'", [$pattern]);
+        $names = DB::table('artists')->join('album_artists', 'artists.id', '=', 'album_artists.artist_id')
+            ->select('album_artists.album_id')
+            ->whereRaw("lower(artists.name) LIKE lower(?) ESCAPE '!'", [$pattern]);
+        $credits = DB::table('album_artists')->select('album_id')
+            ->whereRaw("lower(album_artists.credited_name) LIKE lower(?) ESCAPE '!'", [$pattern]);
+
+        return $titles->unionAll($names)->unionAll($credits);
+    }
+
     /** The column identifier is supplied only by the three fixed callers above. */
     private function matchField(Builder $query, string $column, string $term, string $pattern, bool $fuzzy, bool $title): void
     {
@@ -99,7 +132,7 @@ class LocalCatalogueController extends Controller
         $literal = "$field LIKE lower(?) ESCAPE '!'";
         $exactRank = $title ? 0 : 1;
         $partialRank = $title ? 2 : 3;
-        $query->selectRaw("CASE WHEN $field = lower(?) THEN $exactRank WHEN $literal THEN $partialRank ELSE 4 END AS match_rank", [$term, $pattern]);
+        $query->selectRaw("CASE WHEN $field = lower(?) THEN $exactRank WHEN $literal THEN $partialRank ELSE 5 END AS match_rank", [$term, $pattern]);
         if ($fuzzy) {
             $query->selectRaw("GREATEST(similarity($field, lower(?)), word_similarity(lower(?), $field)) AS match_score", [$term, $term]);
         } else {

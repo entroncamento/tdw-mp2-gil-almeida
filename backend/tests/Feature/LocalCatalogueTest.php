@@ -70,6 +70,28 @@ class LocalCatalogueTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_explicit_sorts_order_the_full_set_before_pagination(): void
+    {
+        $alpha = Album::factory()->create(['title' => 'Set A', 'first_release_date' => '1990']);
+        $beta = Album::factory()->create(['title' => 'Set B', 'first_release_date' => '2010-01']);
+        $gamma = Album::factory()->create(['title' => 'Set C', 'first_release_date' => '2010-12']);
+        $delta = Album::factory()->create(['title' => 'Set D', 'first_release_date' => null]);
+        foreach ([[$alpha, 'Zebra'], [$beta, 'Aardvark'], [$gamma, 'Aardvark']] as [$album, $credit]) {
+            $artist = Artist::factory()->create(['name' => 'Different canonical name']);
+            $album->artists()->attach($artist, ['position' => 1, 'credited_name' => $credit, 'join_phrase' => '']);
+        }
+
+        foreach (['release-year', 'artist'] as $sort) {
+            $path = self::API.'?query=Set&limit=2&sort='.$sort;
+            $this->getJson($path)->assertOk()->assertJsonPath('meta.total', 4)
+                ->assertJsonPath('data.*.id', [$beta->musicbrainz_id, $gamma->musicbrainz_id]);
+            $this->getJson($path.'&offset=2')->assertOk()
+                ->assertJsonPath('data.*.id', [$alpha->musicbrainz_id, $delta->musicbrainz_id]);
+        }
+        $this->getJson(self::API.'?sort=unknown')->assertUnprocessable();
+        Http::assertNothingSent();
+    }
+
     public function test_search_treats_special_characters_literally(): void
     {
         $album = Album::factory()->create(['title' => '100%_Real']);
@@ -129,6 +151,33 @@ class LocalCatalogueTest extends TestCase
         Album::factory()->create(['title' => '100XXReal']);
         $this->getJson(self::API.'?'.http_build_query(['query' => '100!%_Real']))
             ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $exact->musicbrainz_id);
+        Http::assertNothingSent();
+    }
+
+    public function test_combined_artist_and_title_search_works_in_either_order(): void
+    {
+        $artist = Artist::factory()->create(['name' => 'Radiohead']);
+        $album = Album::factory()->create(['title' => 'In Rainbows']);
+        $album->artists()->attach($artist->id, ['position' => 0, 'credited_name' => 'Radiohead', 'join_phrase' => '']);
+        $other = Album::factory()->create(['title' => 'Kid A']);
+        $other->artists()->attach($artist->id, ['position' => 0, 'credited_name' => 'Radiohead', 'join_phrase' => '']);
+        Album::factory()->create(['title' => 'In Rainbows']);
+
+        foreach (['Radiohead In Rainbows', 'In Rainbows Radiohead'] as $term) {
+            $this->getJson(self::API.'?'.http_build_query(['query' => $term, 'limit' => 1]))
+                ->assertOk()->assertJsonPath('data.0.id', $album->musicbrainz_id);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_combined_search_matches_credited_artist_and_deduplicates_results(): void
+    {
+        $artist = Artist::factory()->create(['name' => 'Canonical Name']);
+        $album = Album::factory()->create(['title' => 'Blue Record']);
+        $album->artists()->attach($artist->id, ['position' => 0, 'credited_name' => 'Alias', 'join_phrase' => '']);
+        $this->getJson(self::API.'?'.http_build_query(['query' => 'Alias Blue Record']))
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $album->musicbrainz_id);
         Http::assertNothingSent();
     }
 

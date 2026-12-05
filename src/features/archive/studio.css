@@ -1,0 +1,5 @@
+.studio-page{min-width:0}
+.studio-page h2{margin-top:0}
+.studio-year-title{padding:1rem 0;border-top:3px solid var(--border);display:grid;gap:.5rem}
+.studio-year-title span{font-size:.8rem;letter-spacing:.1em;color:var(--muted)}
+.studio-year-title strong{font-size:clamp(4rem,14vw,10rem);letter-spacing:-.08em;line-height:1}

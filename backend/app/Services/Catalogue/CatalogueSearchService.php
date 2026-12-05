@@ -18,6 +18,13 @@ class CatalogueSearchService
         private readonly MusicBrainzSearchClient $client,
     ) {}
 
+    public function artist(string $mbid): array
+    {
+        $mbid = strtolower($mbid);
+
+        return $this->cachedPage('catalogue:artist:v1:'.$mbid, fn () => $this->client->artist($mbid));
+    }
+
     /**
      * Search MusicBrainz release groups using its Lucene query syntax.
      *

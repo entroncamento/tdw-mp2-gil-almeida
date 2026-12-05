@@ -17,7 +17,7 @@ export function AppLayout() {
     : undefined;
 
   return (
-    <FeedbackProvider><div className="app">
+    <FeedbackProvider><div className="app editorial-app">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <AppHeader activePage={activePage} />
       <div id="main-content" tabIndex={-1}><Outlet /></div>

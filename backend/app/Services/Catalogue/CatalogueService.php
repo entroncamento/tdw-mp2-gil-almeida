@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 class CatalogueService
 {
@@ -24,7 +25,7 @@ class CatalogueService
         private readonly ReleaseImporter $releaseImporter,
     ) {}
 
-    public function album(string $mbid, bool $refreshMetadata = false): Album
+    public function album(string $mbid, bool $refreshMetadata = false, ?Closure $reserveImport = null): Album
     {
         $mbid = $this->normalizeMbid($mbid);
 
@@ -36,10 +37,11 @@ class CatalogueService
             'album',
             $mbid,
             $refreshMetadata ? 'genres_synced_at' : null,
+            $reserveImport,
         );
     }
 
-    public function release(string $mbid, bool $refreshMetadata = false): Release
+    public function release(string $mbid, bool $refreshMetadata = false, ?Closure $reserveImport = null): Release
     {
         $mbid = $this->normalizeMbid($mbid);
 
@@ -51,6 +53,7 @@ class CatalogueService
             'release',
             $mbid,
             $refreshMetadata ? 'labels_synced_at' : null,
+            $reserveImport,
         );
     }
 
@@ -61,6 +64,7 @@ class CatalogueService
      * @param  Closure(): array  $fetch
      * @param  Closure(array): T  $import
      * @param  list<string>  $relations
+     * @param  (Closure(): ?int)|null  $reserveImport  Returns Retry-After when the public import quota is exhausted.
      * @return T
      */
     private function resolve(
@@ -71,6 +75,7 @@ class CatalogueService
         string $entity,
         string $mbid,
         ?string $metadataTimestamp,
+        ?Closure $reserveImport,
     ): Album|Release {
         $ttl = max(1, (int) config('catalogue.ttl_seconds', 86400));
 
@@ -102,6 +107,12 @@ class CatalogueService
 
             if ($this->isFresh($local, $ttl, $metadataTimestamp)) {
                 return $local->load($relations);
+            }
+
+            $retryAfter = $reserveImport?->__invoke();
+            if ($retryAfter !== null) {
+                return $local?->load($relations)
+                    ?? throw new TooManyRequestsHttpException($retryAfter, 'Catalogue import limit reached.');
             }
 
             try {

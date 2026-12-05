@@ -53,9 +53,10 @@ export function createMusicbrainzMiddleware() {
     const path = incoming.pathname.slice(prefix.length);
     const groupLookup = path.startsWith("/release-group/") && uuid.test(path.slice(15));
     const releaseLookup = path.startsWith("/release/") && uuid.test(path.slice(9));
+    const artistLookup = path.startsWith("/artist/") && uuid.test(path.slice(8));
     const browse = path === "/release";
     const search = path === "/release-group";
-    if (!search && !groupLookup && !releaseLookup && !browse) return json(res, 404, { error: "Unknown endpoint" });
+    if (!search && !groupLookup && !releaseLookup && !browse && !artistLookup) return json(res, 404, { error: "Unknown endpoint" });
     const upstream = new URL(`https://musicbrainz.org/ws/2${path}`);
     upstream.searchParams.set("fmt", "json");
     if (search) {
@@ -79,6 +80,8 @@ export function createMusicbrainzMiddleware() {
       upstream.searchParams.set("inc", "media");
     } else if (releaseLookup) {
       upstream.searchParams.set("inc", "recordings+labels");
+    } else if (artistLookup) {
+      upstream.searchParams.set("inc", "genres+url-rels");
     } else {
       upstream.searchParams.set("inc", "artist-credits+genres");
     }

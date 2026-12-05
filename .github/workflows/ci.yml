@@ -19,3 +19,52 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+
+  laravel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the project PHP and Composer image
+        run: docker build --file docker/php/Dockerfile --tag spine-ci-php .
+      - name: Install Laravel dependencies
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --env COMPOSER_HOME=/tmp/composer \
+            --mount "type=bind,source=$PWD/backend,target=/app" \
+            spine-ci-php composer install --no-interaction --prefer-dist
+      - name: Run Laravel tests on isolated PostgreSQL 18
+        run: |
+          touch backend/.env.testing
+          docker network create --internal spine-ci-tests
+          docker run --detach --rm --name spine-ci-db \
+            --network spine-ci-tests --network-alias db \
+            --tmpfs /var/lib/postgresql \
+            --env POSTGRES_DB=rotation_test \
+            --env POSTGRES_USER=rotation_test \
+            --env POSTGRES_PASSWORD=ci-only \
+            postgres:18
+          for attempt in {1..30}; do
+            if docker exec spine-ci-db pg_isready -h 127.0.0.1 -U rotation_test -d rotation_test; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker logs spine-ci-db
+              exit 1
+            fi
+            sleep 1
+          done
+          # Only the disposable database is reachable during the suite.
+          docker run --rm --network spine-ci-tests --user "$(id -u):$(id -g)" \
+            --env COMPOSER_HOME=/tmp/composer \
+            --env APP_ENV=testing \
+            --env APP_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA \
+            --env DB_USERNAME=rotation_test --env DB_PASSWORD=ci-only \
+            --env MUSICBRAINZ_CONTACT=ci@example.invalid \
+            --env GROQ_API_KEY= --env LASTFM_API_KEY= \
+            --mount "type=bind,source=$PWD/backend,target=/app" \
+            spine-ci-php composer test
+      - name: Stop the disposable test database
+        if: always()
+        run: |
+          docker stop spine-ci-db || true
+          docker network rm spine-ci-tests || true

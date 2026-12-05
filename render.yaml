@@ -1,0 +1,73 @@
+# Choose one Blueprint for the evaluation environment.
+services:
+  - type: web
+    name: spine-evaluation
+    plan: starter
+    runtime: docker
+    region: frankfurt
+    dockerfilePath: ./docker/render/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /up
+    preDeployCommand: /bin/sh /usr/local/bin/spine-render migrate
+    envVars:
+      - fromGroup: spine-evaluation-env
+      - key: DB_URL
+        fromDatabase:
+          name: spine-evaluation-db
+          property: connectionString
+      - key: MUSICBRAINZ_CONTACT
+        sync: false
+  - type: worker
+    name: spine-evaluation-worker
+    plan: starter
+    runtime: docker
+    region: frankfurt
+    dockerfilePath: ./docker/render/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    dockerCommand: /bin/sh /usr/local/bin/spine-render worker
+    maxShutdownDelaySeconds: 75
+    envVars:
+      - fromGroup: spine-evaluation-env
+      - key: DB_URL
+        fromDatabase:
+          name: spine-evaluation-db
+          property: connectionString
+      - key: MUSICBRAINZ_CONTACT
+        sync: false
+envVarGroups:
+  - name: spine-evaluation-env
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_SSLMODE
+        value: require
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+      - key: SESSION_DRIVER
+        value: database
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: SESSION_HTTP_ONLY
+        value: "true"
+      - key: SESSION_ENCRYPT
+        value: "true"
+      - key: SESSION_COOKIE
+        value: spine_evaluation_session
+      - key: SPINE_APP_KEY
+        generateValue: true
+databases:
+  - name: spine-evaluation-db
+    plan: 0.1c-256mb
+    region: frankfurt
+    postgresMajorVersion: "18"
+    ipAllowList: []

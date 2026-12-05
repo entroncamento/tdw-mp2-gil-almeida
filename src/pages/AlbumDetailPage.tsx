@@ -1,17 +1,23 @@
 import { authEnabled } from "../features/auth/AuthProvider";
 import { AlbumActivity } from "../features/library/LibraryActions";
 import { WishlistButton } from "../features/library/WishlistButton";
-import { Link } from "react-router-dom";
-import { useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Fragment, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { flyRecord, isPlainNavigation } from "../features/catalogue/motion/recordTransition";
+import { isMusicBrainzId } from "../utils/musicbrainzId";
 import { getCoverArtUrl } from "../features/catalogue/services/coverArt";
+import { editionArtworkQuery } from "../features/catalogue/services/editionArtwork";
+import { albumReleasesQuery } from "../features/catalogue/hooks/useCatalogueQueries";
 import { albumDetails, albums } from "../data/albums";
 import type { Album, AlbumDetails, ReleaseSummary } from "../types/album";
 import { isLibraryReturnPath, type AlbumReturnPath } from "../types/navigation";
 import { AlbumArtwork } from "../features/catalogue/components/AlbumArtwork";
+import { artistSearchHref } from "../features/catalogue/artistSearchHref";
 import { MetadataList } from "../features/albums/components/MetadataList";
 import { AlbumEditions } from "../features/albums/components/AlbumEditions";
 import { PhysicalRecordViewer } from "../features/albums/components/PhysicalRecordViewer";
+import { findPhysicalEdition, resolvePhysicalEdition } from "../features/albums/physicalEdition";
 import { Tracklist } from "../features/albums/components/Tracklist";
 import { RelatedReleases } from "../features/albums/components/RelatedReleases";
 
@@ -24,10 +30,33 @@ export function AlbumDetailPage({
   returnTo: AlbumReturnPath;
   remoteDetails?: AlbumDetails;
 }) {
+  const { state } = useLocation();
+  const initialEdition = isLibraryReturnPath(returnTo) && typeof state?.collectionEdition === "string" && isMusicBrainzId(state.collectionEdition) ? state.collectionEdition : undefined;
   const artworkRef = useRef<HTMLDivElement>(null);
   const [edition, setEdition] = useState<ReleaseSummary | null>(null);
-  const cdEdition = edition?.formats.length === 1 && edition.formats[0].toLowerCase() === "cd" ? edition : null;
+  const [manualEdition, setManualEdition] = useState<ReleaseSummary | null>(null);
+  const client = useQueryClient();
+  const groupId = String(album.id);
+  const physicalEditionKey = ["catalogue", "physical-edition", groupId] as const;
+  const physicalEdition = useQuery({
+    queryKey: physicalEditionKey,
+    enabled: Boolean(remoteDetails) && !manualEdition,
+    queryFn: ({ signal }) => findPhysicalEdition(
+      offset => client.fetchQuery({ ...albumReleasesQuery(groupId, offset), retry: false }),
+      id => client.fetchQuery(editionArtworkQuery(id)),
+      signal,
+    ),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
+  const viewerEdition = resolvePhysicalEdition(manualEdition, physicalEdition.data ?? null, edition);
   const [queued, setQueued] = useState(false);
+
+  function choosePhysicalEdition(selected: ReleaseSummary) {
+    setManualEdition(selected);
+    // Shared page and manifest requests can finish and populate their own caches.
+    void client.cancelQueries({ queryKey: physicalEditionKey, exact: true });
+  }
   const details: AlbumDetails = remoteDetails ?? albumDetails[album.id] ?? {
     type: "Album",
     genres: [],
@@ -37,7 +66,7 @@ export function AlbumDetailPage({
       .map((candidate) => candidate.id),
   };
 
-  const backLabel = isLibraryReturnPath(returnTo) ? "Library" : "Explore";
+  const backLabel = isLibraryReturnPath(returnTo) ? "Library" : returnTo.startsWith("/profile") ? "Profile" : returnTo.startsWith("/artists/") ? "Artist" : returnTo.startsWith("/archive") ? "Archive" : "Explore";
 
   return (
     <main className="album-detail">
@@ -59,13 +88,19 @@ export function AlbumDetailPage({
 
         <article className="detail-layout">
           <div className="detail-artwork" ref={artworkRef} data-record-cover={String(album.id)} data-record-side="detail">
-            {cdEdition ? <PhysicalRecordViewer key={cdEdition.id} album={album} edition={cdEdition} /> : <AlbumArtwork album={album} size={500} priority />}
+            {viewerEdition ? <PhysicalRecordViewer album={album} edition={viewerEdition} albumDetail /> : <AlbumArtwork album={album} size={500} priority />}
+            {!manualEdition && physicalEdition.isFetching && <p className="physical-notice" role="status">Checking editions for 3D scans…</p>}
           </div>
           <div className="detail-content">
             <header className="detail-header">
               <p className="eyebrow">ALBUM / {remoteDetails ? "MUSICBRAINZ" : `SPN—${album.catalogue}`}</p>
               <h1>{album.title}</h1>
-              <p className="detail-artist">{album.artist}</p>
+              <p className="detail-artist">{details.artistCredits?.length ? details.artistCredits.map((credit, index) => (
+                <Fragment key={index}>
+                  {credit.id ? <Link className="record-artist-link" to={`/artists/${credit.id}`}>{credit.name}</Link> : credit.name}
+                  {credit.joinPhrase}
+                </Fragment>
+              )) : <Link className="record-artist-link" to={artistSearchHref(album.artist)} aria-label={`Find records by ${album.artist}`}>{album.artist}</Link>}</p>
             </header>
             <MetadataList album={album} details={details} />
             {!remoteDetails && !authEnabled && <button
@@ -77,9 +112,13 @@ export function AlbumDetailPage({
               {queued ? "Added to listening queue" : "Add to listening queue"}
               <span aria-hidden="true">{queued ? "Added" : "+"}</span>
             </button>}
-            {remoteDetails && (authEnabled ? <WishlistButton mbid={String(album.id)} /> : <p className="intro-copy">Personal actions require the connected account service.</p>)}
-            {remoteDetails && authEnabled && <AlbumActivity mbid={String(album.id)} />}
-            {remoteDetails ? <AlbumEditions groupId={String(album.id)} albumTitle={album.title} albumYear={album.year} onEditionChange={setEdition} /> : <Tracklist details={details} />}
+            {remoteDetails && authEnabled ? <section className="record-personal" aria-label="Your relationship with this record">
+              <h2 className="record-section-label">Your record</h2>
+              <WishlistButton mbid={String(album.id)} />
+              <AlbumActivity mbid={String(album.id)} />
+            </section> : remoteDetails && <p className="intro-copy">Personal actions require the connected account service.</p>}
+            {remoteDetails ? <AlbumEditions initialEdition={initialEdition} chooseEdition={state?.chooseEdition === true} groupId={groupId} albumTitle={album.title} albumYear={album.year} onEditionChange={setEdition} onManualEditionChange={choosePhysicalEdition} /> : <Tracklist details={details} />}
+            {remoteDetails && authEnabled && edition && <p><Link className="auth-secondary" to={`/archive?${new URLSearchParams({ view: "collection", edition: edition.id })}#edition-wishlist`}>Open selected edition in wishlist →</Link></p>}
           </div>
         </article>
 

@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthError, getSession, login, register, logout, type AuthUser, type LoginInput, type RegisterInput } from "./authApi";
 
 export const authEnabled = import.meta.env.VITE_AUTH_ENABLED === "true";
-const sessionKey = ["auth", "session"] as const;
+export const sessionKey = ["auth", "session"] as const;
 type AuthState = {
   status: "disabled" | "checking" | "error" | "guest" | "authenticated";
   user: AuthUser | null;
   busy: boolean;
+  changingAccount: boolean;
   refresh: () => Promise<void>;
   signIn: (input: LoginInput) => Promise<void>;
   signUp: (input: RegisterInput) => Promise<void>;
@@ -21,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const channel = useRef<BroadcastChannel | null>(null);
   const refreshRef = useRef<() => Promise<void>>(async () => {});
   const [pending, setPending] = useState(false);
+  const [changingAccount, setChangingAccount] = useState(false);
   const session = useQuery<AuthUser | null, Error>({
     queryKey: sessionKey,
     queryFn: getSession,
@@ -38,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error("An account request is already in progress.");
     }
     active.current = true;
+    setChangingAccount(true);
     setPending(true);
     try {
       await client.cancelQueries({ queryKey: ["library"] });
@@ -50,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw error;
     } finally {
       active.current = false;
+      setChangingAccount(false);
       setPending(false);
     }
   }
@@ -84,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status,
     user: status === "authenticated" ? session.data ?? null : null,
     busy: pending || session.isFetching,
+    changingAccount,
     refresh,
     signIn: (input) => run(() => login(input)),
     signUp: (input) => run(() => register(input)),

@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   adaptAlbumSearch, adaptReleaseGroup, adaptRelease, adaptReleasePage, adaptReleaseDetail,
-  buildAlbumQuery, searchAlbums, getAlbum, getReleases, getRelease, CatalogueError,
+  buildAlbumQuery, communityAlbums, searchAlbums, getAlbum, getReleases, getRelease, CatalogueError,
   shouldRetryCatalogue, catalogueRetryDelay,
 } from "../features/catalogue/services/musicbrainz";
 import { getCoverArtUrl } from "../features/catalogue/services/coverArt";
 
 const groupId = "12345678-1234-1234-1234-123456789abc";
 const releaseId = "abcdef01-1234-1234-1234-123456789abc";
+const artistA = "22222222-2222-4222-8222-222222222222";
+const artistB = "33333333-3333-4333-8333-333333333333";
+const credits = [{ id: artistA, name: "Artist A", joinPhrase: " & " }, { id: artistB, name: "Artist B", joinPhrase: "" }];
 const group = {
   id: groupId, title: "Test Album", "primary-type": "Album", "first-release-date": "2007-10-10",
-  "artist-credit": [{ name: "Artist A", joinphrase: " & " }, { artist: { name: "Artist B" } }],
+  "artist-credit": [{ name: "Artist A", artist: { id: artistA }, joinphrase: " & " }, { artist: { id: artistB, name: "Artist B" } }],
   genres: [{ name: "rock" }],
 };
 const edition = {
@@ -33,10 +36,30 @@ afterEach(() => {
 });
 
 describe("MusicBrainz adapters", () => {
+  it("accepts a partial community page and the completed ranking from the same endpoint", async () => {
+    vi.stubEnv("VITE_CATALOGUE_SEARCH_BASE_URL", "/api/v1/catalogue");
+    const row = { ...group, rating: { value: 4.5, votes: 50 } };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: [row], meta: { available: true, partial: true, offset: 0, limit: 10, total: 1 } }))
+      .mockResolvedValueOnce(Response.json({ data: [row, { ...row, id: releaseId }], meta: { available: true, partial: false, offset: 0, limit: 10, total: 2 } })));
+    expect(await communityAlbums(1, "main", "recent")).toMatchObject({ available: true, partial: true, total: 1 });
+    expect(await communityAlbums(1, "main", "recent")).toMatchObject({ available: true, partial: false, total: 2 });
+  });
+  it("uses the ranked page order and keeps ordinary search independent of those results", async () => {
+    vi.stubEnv("VITE_CATALOGUE_SEARCH_BASE_URL", "/api/v1/catalogue");
+    const external = { ...group, id: releaseId, title: "Outside the ranking" };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ ...group, rating: { value: 4.5, votes: 50 } }], meta: { available: true, offset: 10, limit: 10, total: 11 } }))
+      .mockResolvedValueOnce(Response.json({ data: [external], meta: { offset: 0, limit: 10, total: 1 } }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await communityAlbums(2, "main", "recent")).toMatchObject({ items: [{ id: groupId }], ratings: new Map([[groupId, { value: 4.5, votes: 50 }]]) });
+    expect(await searchAlbums("Outside the ranking", 1)).toMatchObject({ items: [{ id: releaseId }] });
+    expect(fetch.mock.calls.map(([url]) => String(url).split("?")[0])).toEqual(["/api/v1/catalogue/community-albums", "/api/v1/catalogue/search"]);
+  });
   it("normalizes album metadata and joined artist credits", () => {
     expect(adaptReleaseGroup(group)).toEqual({
       album: { id: groupId, title: "Test Album", artist: "Artist A & Artist B", year: 2007, catalogue: "" },
-      details: { type: "Album", genres: ["rock"], relatedAlbumIds: [] },
+      details: { type: "Album", genres: ["rock"], artistCredits: credits, relatedAlbumIds: [] },
     });
   });
   it("handles absent optional album metadata", () => {
@@ -187,8 +210,8 @@ describe("Laravel catalogue search (opt-in)", () => {
 
 const catalogueAlbum = {
   mbid: groupId, title: "Test Album", first_release_date: "2007-10-10", primary_type: "Album",
-  artists: [{ credited_name: "Artist A", name: "Canonical A", join_phrase: " & ", position: 0 },
-    { credited_name: "Artist B", name: "Canonical B", join_phrase: "", position: 1 }],
+  artists: [{ mbid: artistA, credited_name: "Artist A", name: "Canonical A", join_phrase: " & ", position: 0 },
+    { mbid: artistB, credited_name: "Artist B", name: "Canonical B", join_phrase: "", position: 1 }],
   genres: [{ name: "rock", vote_count: 21 }, { name: "art rock", vote_count: 10 }],
 };
 const catalogueRelease = {
@@ -211,7 +234,7 @@ describe("Laravel catalogue details (opt-in)", () => {
     const signal = new AbortController().signal;
     await expect(getAlbum(groupId, signal)).resolves.toEqual({
       album: { id: groupId, title: "Test Album", artist: "Artist A & Artist B", year: 2007, catalogue: "" },
-      details: { type: "Album", genres: ["rock", "art rock"], relatedAlbumIds: [] },
+      details: { type: "Album", genres: ["rock", "art rock"], artistCredits: credits, relatedAlbumIds: [] },
     });
     expect(fetchMock.mock.calls[0][0]).toBe(`/api/v1/catalogue/albums/${groupId}?metadata=1`);
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal);
@@ -319,6 +342,15 @@ describe("Catalogue retry policy", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("uses the Laravel rate-limit hint for a manual retry only", async () => {
+    vi.stubEnv("VITE_CATALOGUE_DETAIL_BASE_URL", "/api/v1/catalogue");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 429, headers: { "Retry-After": "12" } })));
+
+    const error = await getAlbum(groupId).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ status: 429, retryAfterMs: 12000 });
+    expect(shouldRetryCatalogue(0, error)).toBe(false);
+  });
+
   it("does not retry permanent errors, unknown delays or delays above 30 seconds", () => {
     for (const error of [new CatalogueError("missing", 404, 2000), new CatalogueError("busy", 503), new CatalogueError("busy", 503, 60_000), new CatalogueError("busy", 503, Infinity), new Error("network")]) {
       expect(shouldRetryCatalogue(0, error)).toBe(false);
@@ -341,13 +373,14 @@ describe("Explicit local catalogue", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     const signal = new AbortController().signal;
-    await expect(searchAlbums("Artist A", 2, signal, "all", "local")).resolves.toMatchObject({ total: 11, items: [{ id: groupId }] });
+    await expect(searchAlbums("Artist A", 2, signal, "all", "local", "artist")).resolves.toMatchObject({ total: 11, items: [{ id: groupId }] });
     const [url, init] = fetchMock.mock.calls[0];
     const parsed = new URL(url, "http://localhost");
     expect(parsed.pathname).toBe("/api/v1/catalogue/local-search");
     expect(parsed.searchParams.get("query")).toBe("Artist A");
     expect(parsed.searchParams.get("scope")).toBe("all");
     expect(parsed.searchParams.get("offset")).toBe("10");
+    expect(parsed.searchParams.get("sort")).toBe("artist");
     expect(init?.signal).toBe(signal);
   });
   it("does not try a local API in a standalone deployment", async () => {

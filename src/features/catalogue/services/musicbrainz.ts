@@ -1,5 +1,5 @@
 import type { Album, AlbumDetails, ReleaseSummary, ReleaseDetail, Track } from "../../../types/album";
-import type { AlbumScope } from "../../../types/filters";
+import type { AlbumScope, ExploreSort } from "../../../types/filters";
 import { isMusicBrainzId } from "../../../utils/musicbrainzId";
 export { isMusicBrainzId } from "../../../utils/musicbrainzId";
 
@@ -44,16 +44,19 @@ export function adaptReleaseGroup(value: unknown): { album: Album; details: Albu
   const title = text(row.title);
   if (!isMusicBrainzId(id) || !title) throw new CatalogueError("Invalid album identifier or title");
   const credits = Array.isArray(row["artist-credit"]) ? row["artist-credit"] : [];
-  const artist = credits.map((credit: unknown) => {
+  const artistCredits = credits.flatMap((credit: unknown) => {
     const c = object(credit);
-    const name = text(c.name) || (c.artist ? text(object(c.artist).name) : "");
-    return name + text(c.joinphrase);
-  }).join("").trim() || "Unknown artist";
+    const entity = c.artist ? object(c.artist) : {};
+    const name = text(c.name) || text(entity.name);
+    const artistId = text(entity.id).toLowerCase();
+    return name ? [{ name, joinPhrase: text(c.joinphrase), id: isMusicBrainzId(artistId) ? artistId : undefined }] : [];
+  });
+  const artist = artistCredits.map(credit => credit.name + credit.joinPhrase).join("").trim() || "Unknown artist";
   const yearText = /^\d{4}/.exec(text(row["first-release-date"]))?.[0];
   const genres = Array.isArray(row.genres) ? row.genres.map((genre: unknown) => text(object(genre).name)).filter(Boolean) : [];
   return {
     album: { id, title, artist, year: yearText ? Number(yearText) : null, catalogue: "", },
-    details: { type: text(row["primary-type"]) || "Unknown", genres, relatedAlbumIds: [] },
+    details: { type: text(row["primary-type"]) || "Unknown", genres, artistCredits, relatedAlbumIds: [] },
   };
 }
 
@@ -72,10 +75,11 @@ async function request(path: string, params: URLSearchParams, signal?: AbortSign
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null);
     const error = payload && typeof payload === "object" && "error" in payload ? payload.error : undefined;
-    const reason = typeof error === "string" ? error
+    const reason = response.status === 429 && baseUrl ? "Too many catalogue requests. Try again shortly."
+      : typeof error === "string" ? error
       : error && typeof error === "object" && "message" in error && typeof error.message === "string"
         ? error.message : `HTTP ${response.status}`;
-    const retryAfter = baseUrl && response.status === 503 ? response.headers.get("Retry-After") : null;
+    const retryAfter = baseUrl && (response.status === 429 || response.status === 503) ? response.headers.get("Retry-After") : null;
     const retryAfterMs = retryAfter !== null && /^\d+$/.test(retryAfter.trim())
       ? Number(retryAfter) * 1000 : undefined;
     throw new CatalogueError(reason, response.status, retryAfterMs);
@@ -84,20 +88,64 @@ async function request(path: string, params: URLSearchParams, signal?: AbortSign
 }
 
 export type CatalogueSource = "online" | "local";
+export type CommunityRating = { value: number; votes: number };
 
 export function localCatalogueAvailable(): boolean {
   return Boolean(import.meta.env.VITE_CATALOGUE_SEARCH_BASE_URL);
 }
 
-export async function searchAlbums(query: string, page: number, signal?: AbortSignal, scope: AlbumScope = "main", source: CatalogueSource = "online") {
+export async function communityAlbums(page: number, scope: AlbumScope, sort: ExploreSort, signal?: AbortSignal) {
+  const offset = (page - 1) * MUSICBRAINZ_PAGE_SIZE;
+  const params = new URLSearchParams({ offset: String(offset), limit: String(MUSICBRAINZ_PAGE_SIZE), scope, sort });
+  const payload = object(await request("/community-albums", params, signal, import.meta.env.VITE_CATALOGUE_SEARCH_BASE_URL));
+  const meta = object(payload.meta);
+  if (typeof meta.available !== "boolean" || meta.offset !== offset || meta.limit !== MUSICBRAINZ_PAGE_SIZE || !Array.isArray(payload.data)) {
+    throw new CatalogueError("Invalid community catalogue response");
+  }
+  const result = adaptAlbumSearch({ count: meta.total, "release-groups": payload.data });
+  const ratings = new Map<string, CommunityRating>();
+  for (const [index, raw] of payload.data.entries()) {
+    const { value, votes } = object(object(raw).rating);
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 5
+      || typeof votes !== "number" || !Number.isSafeInteger(votes) || votes < 1) {
+      throw new CatalogueError("Invalid MusicBrainz rating");
+    }
+    ratings.set(String(result.items[index].id), { value, votes });
+  }
+  return { ...result, available: meta.available, partial: meta.partial === true, ratings };
+}
+
+export function buildProfileAlbumQuery(query: string) {
+  const base = buildAlbumQuery("", "main");
+  const phrase = buildAlbumQuery(query, "main");
+  const words = query.trim().slice(0, 120).match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (words.length < 2) return phrase;
+  const clauses = words.map(word => `(releasegroup:"${word}" OR artist:"${word}")`).join(" AND ");
+  const exact = phrase.slice(base.length + " AND ".length);
+  const expanded = `${base} AND (${exact} OR (${clauses}))`;
+  if (expanded.length <= 500) return expanded;
+  const compact = `${base} AND ${clauses}`;
+  return compact.length <= 500 ? compact : phrase;
+}
+
+export function searchProfileAlbums(query: string, page: number, signal?: AbortSignal) {
+  return searchAlbumPage(buildProfileAlbumQuery(query), page, signal);
+}
+
+export async function searchAlbums(query: string, page: number, signal?: AbortSignal, scope: AlbumScope = "main", source: CatalogueSource = "online", sort: ExploreSort = "recent") {
+  return searchAlbumPage(buildAlbumQuery(query, scope), page, signal, source, { query, scope, sort });
+}
+
+async function searchAlbumPage(expression: string, page: number, signal?: AbortSignal, source: CatalogueSource = "online", local?: { query: string; scope: AlbumScope; sort: ExploreSort }) {
   if (!Number.isInteger(page) || page < 1 || page > MAX_CATALOGUE_PAGES) throw new CatalogueError("Invalid page");
-  const params = new URLSearchParams({ query: buildAlbumQuery(query, scope), offset: String((page - 1) * MUSICBRAINZ_PAGE_SIZE) });
+  const params = new URLSearchParams({ query: expression, offset: String((page - 1) * MUSICBRAINZ_PAGE_SIZE) });
   const laravelBase = import.meta.env.VITE_CATALOGUE_SEARCH_BASE_URL;
   if (source === "local" && !laravelBase) throw new CatalogueError("Local catalogue is not available in this deployment");
   if (laravelBase) {
-    if (source === "local") {
-      params.set("query", query.trim().slice(0, 120));
-      params.set("scope", scope);
+    if (source === "local" && local) {
+      params.set("query", local.query.trim().slice(0, 120));
+      params.set("scope", local.scope);
+      if (local.sort !== "recent") params.set("sort", local.sort);
     }
     params.set("limit", String(MUSICBRAINZ_PAGE_SIZE));
     const payload = object(await request(source === "local" ? "/local-search" : "/search", params, signal, laravelBase));
@@ -109,6 +157,31 @@ export async function searchAlbums(query: string, page: number, signal?: AbortSi
     return { ...adaptAlbumSearch({ count: meta.total, "release-groups": payload.data }), stale: meta.stale === true };
   }
   return adaptAlbumSearch(await request("/release-group", params, signal));
+}
+
+export function getArtistAlbums(id: string, page: number, signal?: AbortSignal) {
+  if (!isMusicBrainzId(id)) throw new CatalogueError("Invalid artist identifier", 404);
+  return searchAlbumPage(`arid:${id} AND ${buildAlbumQuery("", "all")}`, page, signal);
+}
+
+export async function getArtist(id: string, signal?: AbortSignal) {
+  if (!isMusicBrainzId(id)) throw new CatalogueError("Invalid artist identifier", 404);
+  const base = import.meta.env.VITE_CATALOGUE_DETAIL_BASE_URL || import.meta.env.VITE_CATALOGUE_SEARCH_BASE_URL;
+  const response = object(await request(`/${base ? "artists" : "artist"}/${id}`, new URLSearchParams(), signal, base));
+  const row = base ? object(response.data) : response;
+  const name = text(row.name);
+  if (row.id !== id || !name.trim()) throw new CatalogueError("Invalid artist metadata");
+  const area = row.area ? text(object(row.area).name) : "";
+  const life = row["life-span"] ? object(row["life-span"]) : {};
+  const wikipedia = array(row.relations).flatMap(relation => {
+    const entry = object(relation);
+    return entry.type === "wikipedia" && entry.url ? [text(object(entry.url).resource)] : [];
+  }).find(url => /^https:\/\/[a-z0-9-]+\.wikipedia\.org\/wiki\//i.test(url));
+  return {
+    name, area, wikipedia, description: text(row.disambiguation), type: text(row.type),
+    began: /^\d{4}/.exec(text(life.begin))?.[0], ended: /^\d{4}/.exec(text(life.end))?.[0],
+    genres: array(row.genres).map(genre => text(object(genre).name)).filter(Boolean),
+  };
 }
 
 export async function getAlbum(id: string, signal?: AbortSignal) {
@@ -134,7 +207,7 @@ export function adaptCatalogueAlbum(value: unknown) {
     "first-release-date": row.first_release_date, "primary-type": row.primary_type,
     "artist-credit": row.artists.map((item: unknown) => {
       const credit = object(item);
-      return { name: credit.credited_name, joinphrase: credit.join_phrase, artist: { name: credit.name } };
+      return { name: credit.credited_name, joinphrase: credit.join_phrase, artist: { id: credit.mbid, name: credit.name } };
     }),
     genres: row.genres,
   });

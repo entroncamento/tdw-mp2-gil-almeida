@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { normaliseCatalogueQuery } from "../searchPreferences";
 
-export function SearchField({ value, onSubmit }: { value: string; onSubmit: (value: string) => void }) {
+export function SearchField({ value, onSubmit, draftValue, onDraftChange, help = "Press Enter to search. Filters and results stay in your URL." }: {
+  value: string; draftValue?: string; onDraftChange?: (value: string) => void; onSubmit: (value: string) => void; help?: string;
+}) {
   // Restore the committed query on Back/Forward or command-palette navigation
   // without remounting the input and stealing keyboard focus.
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [internalDraft, setInternalDraft] = useState(value);
+  useEffect(() => setInternalDraft(value), [value]);
+  const draft = draftValue ?? internalDraft;
+  const setDraft = onDraftChange ?? setInternalDraft;
   return (
     <form className="search-field index-search" role="search" onSubmit={event => {
       event.preventDefault();
@@ -22,7 +26,7 @@ export function SearchField({ value, onSubmit }: { value: string; onSubmit: (val
         </div>
         <button className="index-search-submit" type="submit">Search <span aria-hidden="true">↗</span></button>
       </div>
-      <p className="index-search-help">Press Enter to search. Filters and results stay in your URL.</p>
+      <p className="index-search-help">{help}</p>
     </form>
   );
 }

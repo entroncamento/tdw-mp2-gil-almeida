@@ -71,6 +71,29 @@ class CollectionApiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_search_filters_the_owned_collection_before_paginating(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $match = Release::factory()->create(['title' => 'Significant Edition']);
+        $different = Release::factory()->create(['title' => 'Another Pressing']);
+        $first = $user->collectionItems()->create(['release_id' => $match->id]);
+        $second = $user->collectionItems()->create(['release_id' => $match->id]);
+        $user->collectionItems()->create(['release_id' => $different->id]);
+        $other->collectionItems()->create(['release_id' => $match->id]);
+        $this->actingAs($user, 'web');
+
+        $this->getJson(self::API.'?q=significant&limit=1&sort=oldest')->assertOk()
+            ->assertJsonPath('meta.total', 2)->assertJsonPath('meta.next_offset', 1)
+            ->assertJsonPath('data.0.id', $first->id);
+        $this->getJson(self::API.'?q=significant&limit=1&offset=1&sort=oldest')->assertOk()
+            ->assertJsonPath('meta.next_offset', null)->assertJsonPath('data.0.id', $second->id);
+        $this->getJson(self::API.'?q=%25')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->getJson(self::API.'?q=significant&offset=10025')->assertOk()
+            ->assertJsonPath('meta.total', 2)->assertJsonPath('meta.next_offset', null)->assertJsonCount(0, 'data');
+        Http::assertNothingSent();
+    }
+
     public function test_reads_updates_and_deletes_are_owner_scoped(): void
     {
         $user = User::factory()->create();

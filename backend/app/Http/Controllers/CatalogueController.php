@@ -9,12 +9,20 @@ use App\Services\Catalogue\CatalogueSearchService;
 use App\Services\Catalogue\CatalogueService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class CatalogueController extends Controller
 {
     use HandlesCatalogueFailures;
+
+    private const IMPORTS_PER_MINUTE = 12;
+
+    public function artist(string $mbid, CatalogueSearchService $catalogue): JsonResponse
+    {
+        return $this->resolve(fn () => response()->json($catalogue->artist($mbid)), true);
+    }
 
     public function album(string $mbid, Request $request, CatalogueService $catalogue): JsonResponse
     {
@@ -33,7 +41,7 @@ class CatalogueController extends Controller
         $refreshMetadata = (string) ($validator->validated()['metadata'] ?? '0') === '1';
 
         return $this->resolve(
-            fn () => (new AlbumResource($catalogue->album($mbid, $refreshMetadata)))->response()->setStatusCode(200),
+            fn () => (new AlbumResource($catalogue->album($mbid, $refreshMetadata, fn () => $this->reserveImport($request))))->response()->setStatusCode(200),
             true,
         );
     }
@@ -55,9 +63,20 @@ class CatalogueController extends Controller
         $refreshMetadata = (string) ($validator->validated()['metadata'] ?? '0') === '1';
 
         return $this->resolve(
-            fn () => (new ReleaseResource($catalogue->release($mbid, $refreshMetadata)))->response()->setStatusCode(200),
+            fn () => (new ReleaseResource($catalogue->release($mbid, $refreshMetadata, fn () => $this->reserveImport($request))))->response()->setStatusCode(200),
             true,
         );
+    }
+
+    private function reserveImport(Request $request): ?int
+    {
+        $key = 'catalogue:public-import:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($key, self::IMPORTS_PER_MINUTE)
+            || RateLimiter::increment($key) > self::IMPORTS_PER_MINUTE) {
+            return max(1, RateLimiter::availableIn($key));
+        }
+
+        return null;
     }
 
     public function search(Request $request, CatalogueSearchService $catalogue): JsonResponse

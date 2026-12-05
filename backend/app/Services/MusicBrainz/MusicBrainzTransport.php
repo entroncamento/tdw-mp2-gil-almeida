@@ -16,8 +16,9 @@ class MusicBrainzTransport
     public const FAILURES_KEY = 'musicbrainz:transport:failures:v1';
 
     /** @param Closure(): Response $request */
-    public function send(Closure $request): Response
+    public function send(Closure $request, ?UpstreamDeadline $deadline = null): Response
     {
+        $deadline?->timeout(INF);
         if (! config('musicbrainz_transport.enabled')) {
             return $request();
         }
@@ -56,9 +57,16 @@ class MusicBrainzTransport
                     throw new MusicBrainzBusyException('MusicBrainz shared cooldown is active.');
                 }
 
-                if ($wait > 0) {
-                    usleep($wait * 1000);
-                    $budget -= $wait;
+                try {
+                    $deadline?->timeout(INF, $wait / 1000);
+                    if ($wait > 0) {
+                        usleep($wait * 1000);
+                        $budget -= $wait;
+                    }
+                    $deadline?->timeout(INF);
+                } catch (UpstreamDeadlineExceeded $exception) {
+                    // A retry skipped for time still reports the upstream Retry-After.
+                    return $previous ?? throw $exception;
                 }
 
                 try {

@@ -117,7 +117,7 @@ function DemoLibraryPage() {
           </div>
         </div>
 
-        {entries.length ? shelf ? <CollectionShelf entries={entries.flatMap(entry => { const album = albums.find(candidate => candidate.id === entry.albumId); return album ? [{ key: String(entry.id), album, date: entry.dateAdded, formats: [entry.status], detail: `${entry.status} · Demo copy` }] : []; })} returnTo={libraryReturnPath(`?${params}`)} /> : (
+        {entries.length ? shelf ? <CollectionShelf entries={entries.flatMap(entry => { const album = albums.find(candidate => candidate.id === entry.albumId); return album ? [{ key: String(entry.id), album, date: entry.dateAdded, formats: [entry.status], detail: `${entry.status} · Demo copy` }] : []; })} /> : (
           <ol className="library-list">
             {entries.map((entry) => {
               const album = albums.find((candidate) => candidate.id === entry.albumId);

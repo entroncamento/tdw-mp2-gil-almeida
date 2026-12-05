@@ -1,0 +1,154 @@
+.music-profile { padding-bottom: clamp(40px, 6vw, 72px); }
+.music-profile-back, .music-profile-links a, .music-profile-rotation header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.music-profile-back { color: var(--muted); }
+.music-profile-lead {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+  gap: clamp(24px, 5vw, 64px);
+  align-items: start;
+  margin-block: 16px clamp(32px, 5vw, 64px);
+}
+.music-profile-bio { max-width: 42ch; margin-block: 12px 16px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.music-profile-identity > button { margin-top: 12px; }
+.music-profile-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 16px; border-top: 1px solid var(--border); }
+.music-profile h2 { font-size: clamp(20px, 2vw, 26px); line-height: 1.15; letter-spacing: -.035em; }
+.music-profile-rotation > ul {
+  display: grid;
+  align-items: start;
+  gap: 22px clamp(12px, 2vw, 24px);
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.music-profile-rotation > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 980px; }
+.music-profile-album { display: block; min-width: 0; overflow-wrap: anywhere; }
+.music-profile-caption { display: grid; gap: 4px; padding-top: 8px; }
+.music-profile-caption strong { font-size: 15px; font-weight: 650; line-height: 1.25; }
+.music-profile-caption span { color: var(--muted); font: 12px/1.45 var(--mono); }
+.music-profile-album:hover strong { text-decoration: underline; text-underline-offset: .2em; }
+.music-profile-rotation { padding-top: 16px; border-top: 1px solid var(--border); }
+.music-profile-rotation header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.music-profile-rotation > p, .music-profile-editor p { color: var(--muted); }
+.music-profile .music-profile-empty { min-height: 0; margin-top: 16px; padding: 20px; }
+.music-profile-empty p { margin-bottom: 12px; }
+.music-profile-saved { color: var(--accent); }
+.music-profile-editor { max-width: 43rem; margin-block: 16px; padding-block: 16px; border-block: 1px solid var(--border); }
+.music-profile-editor h2 { margin-bottom: 16px; }
+.music-profile-editor h3 { margin-top: 16px; }
+.music-profile-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.music-profile-editor textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.music-profile-edit-list, .music-profile-picker ul { list-style: none; margin: 12px 0; padding: 0; }
+.music-profile-edit-list li, .music-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.music-profile-edit-list li { justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.music-profile-edit-list span, .music-profile-picker li span { display: block; color: var(--muted); }
+.music-profile-picker, .music-profile-save { margin-top: 16px; }
+.music-profile-picker li button { width: 100%; justify-content: flex-start; text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .music-profile-lead { grid-template-columns: minmax(0, 1fr); }
+  .music-profile-rotation > ul {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(112px, 35%);
+    grid-template-columns: none;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: 4px;
+    overscroll-behavior-x: contain;
+  }
+  .music-profile-rotation li { scroll-snap-align: start; }
+}
+
+
+.music-profile-editor .profile-preset-picker { margin: 0; padding: 0; min-width: 0; border: 0; }
+.profile-preset-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  gap: 8px;
+  max-width: 650px;
+  margin-top: 8px;
+}
+.music-profile-editor .profile-preset-options label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 8px 4px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: center;
+  font-size: .75rem;
+  cursor: pointer;
+}
+.profile-preset-options input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.profile-preset-options label:has(input:checked) { border-color: var(--accent); }
+.profile-preset-options label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.profile-preset-thumb {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--background);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.music-profile-picker ul { display: grid; gap: 6px; }
+.music-profile-picker li button { display: flex; align-items: center; gap: 12px; }
+.music-profile-picker-cover { flex: 0 0 44px; width: 44px; }
+.music-profile-picker-meta { min-width: 0; }
+.music-profile-picker-meta strong { display: block; }
+.music-profile-picker-meta > span { margin-top: 2px; font-size: .85em; font-weight: 400; }
+.music-profile-picked-album { display: flex; gap: 10px; align-items: center; min-width: 0; }
+
+.profile-favourite-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(6px, 1.5vw, 18px);
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.profile-favourite-grid > li { min-width: 0; }
+.profile-favourite-empty {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px dashed var(--border-light);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.profile-favourite-empty:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.profile-favourite-empty:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.music-profile-rotation + .music-profile-rotation { margin-top: 32px; }
+
+.profile-favourite-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-album-list { margin-top: 20px; }
+.profile-album-list > ul { grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); max-width: 760px; }
+.profile-album-list h3 { margin: 0; }

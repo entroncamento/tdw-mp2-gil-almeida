@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { ActionDialog } from "../../components/ui/ActionDialog";
 import { useFeedback } from "../../components/ui/Feedback";
 import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { respondRecommendation } from "./socialApi";
 import { useAuth } from "../auth/AuthProvider";
 import { addCopy, editCopy, deleteCopy, deleteListen, getRating, setRating, logListen, isSessionError, type LibraryRecord, type CopyMetadata } from "./libraryApi";
@@ -35,6 +35,27 @@ export function usePrivateAction(userId: number) {
 function Feedback({ action }: { action: ReturnType<typeof usePrivateAction> }) {
   return <>{action.message && <p role="status" className="auth-note">{action.message}</p>}{action.error && <p role="alert" className="auth-error">{action.error}</p>}</>;
 }
+function useCreateAttempt<T>(userId: number, operation: string, target: string | number, action: ReturnType<typeof usePrivateAction>, create: (input: T, key: string) => Promise<unknown>, success: string) {
+  type Attempt = { input: T; key: string };
+  const client = useQueryClient();
+  const cacheKey = ["library", userId, "create-attempt", operation, target];
+  const { data: failed } = useQuery<Attempt | null>({ queryKey: cacheKey, queryFn: skipToken });
+
+  async function submit(input: T, retry = false) {
+    let attempt: Attempt | undefined;
+    const ok = await action.run(() => {
+      attempt = retry && failed ? failed : { input, key: crypto.randomUUID() };
+      client.setQueryData(cacheKey, attempt);
+      return create(attempt.input, attempt.key);
+    }, success);
+    if (ok && client.getQueryData<Attempt>(cacheKey)?.key === attempt?.key) {
+      client.setQueryData(cacheKey, null);
+    }
+    return ok;
+  }
+
+  return { failed, submit, clear: () => client.setQueryData(cacheKey, null) };
+}
 export function AlbumActivity({ mbid }: { mbid: string }) {
   const auth = useAuth();
   return auth.user ? <OwnedAlbumActivity key={`${auth.user.id}:${mbid}`} userId={auth.user.id} mbid={mbid} /> : null;
@@ -42,9 +63,11 @@ export function AlbumActivity({ mbid }: { mbid: string }) {
 function OwnedAlbumActivity({ userId, mbid }: { userId: number; mbid: string }) {
   const auth = useAuth();
   const action = usePrivateAction(userId);
+  const attempt = useCreateAttempt(userId, "listen", mbid, action, (_: undefined, key) => logListen(userId, mbid, key), "Listening event recorded.");
   const rating = useQuery({ queryKey: ["library", userId, "rating", mbid], queryFn: ({ signal }) => getRating(userId, mbid, signal), enabled: !auth.busy, retry: false, gcTime: 0 });
   return <div className="archive-controls album-activity">
-    <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => logListen(userId, mbid), "Listening event recorded.")}>{action.pending ? "Saving…" : "+ Log a listen"}</button>
+    <button className="auth-secondary" type="button" disabled={action.disabled} onClick={() => void attempt.submit(undefined, Boolean(attempt.failed))}>{action.pending ? "Saving…" : attempt.failed ? "Retry logging listen" : "+ Log a listen"}</button>
+    {attempt.failed && <button className="text-action" type="button" disabled={action.disabled} onClick={() => void attempt.submit(undefined)}>Log a new listen</button>}
     {rating.isError ? <><p role="alert" className="auth-error">{rating.error.message}</p><button className="auth-secondary" onClick={() => { if (isSessionError(rating.error)) void auth.refresh(); else void rating.refetch(); }}>Check rating</button></> : <div className="rating-control"><p>Personal rating <strong>{rating.isPending ? "Checking…" : rating.data == null ? "Not rated" : `${rating.data / 2}/5`}</strong></p><RatingStars score={rating.data} disabled={action.disabled || rating.isPending || rating.isFetching} onRate={score => void action.run(() => setRating(userId, mbid, score), "Rating updated.")} />{rating.data != null && <button className="text-action" type="button" disabled={action.disabled || rating.isFetching} onClick={() => void action.run(() => setRating(userId, mbid, null), "Rating cleared.")}>Clear rating</button>}</div>}
     <Link className="auth-secondary" to={`/friends?album=${encodeURIComponent(mbid)}`}>Recommend to a friend</Link>
     <Feedback action={action} />
@@ -67,8 +90,25 @@ export function AddCollectionCopy({ mbid, editionLabel }: { mbid: string; editio
 }
 function OwnedAddCopy({ userId, mbid, editionLabel }: { userId: number; mbid: string; editionLabel?: string }) {
   const action = usePrivateAction(userId);
+  const attempt = useCreateAttempt(userId, "copy", mbid, action, (metadata: CopyMetadata, key) => addCopy(userId, mbid, metadata, key), "Copy added to collection.");
   const [open, setOpen] = useState(false);
-  return <div className="archive-controls"><button className="auth-submit" type="button" disabled={action.disabled} onClick={() => setOpen(true)}>+ Add this edition to collection</button>{open && <ActionDialog title="Add a physical copy" busy={action.pending} onClose={() => setOpen(false)}>{editionLabel && <p className="intro-copy">{editionLabel}</p>}<p className="auth-note">Each copy is independent. Date and notes are optional.</p><CopyForm action={action} submit={async metadata => { const ok = await action.run(() => addCopy(userId, mbid, metadata), "Copy added to collection."); if(ok) setOpen(false); return ok; }} label="Add copy"/><Feedback action={action}/></ActionDialog>}</div>;
+  async function submit(metadata: CopyMetadata, retry = false) {
+    const ok = await attempt.submit(metadata, retry);
+    if (ok) setOpen(false);
+    return ok;
+  }
+  return <div className="archive-controls">
+    <button className="auth-submit" type="button" disabled={action.disabled} onClick={() => setOpen(true)}>+ Add this edition to collection</button>
+    {open && <ActionDialog title="Add a physical copy" busy={action.pending} onClose={() => setOpen(false)}>
+      {editionLabel && <p className="intro-copy">{editionLabel}</p>}
+      <p className="auth-note">Each copy is independent. Date and notes are optional.</p>
+      {attempt.failed ? <div className="auth-actions">
+        <button className="auth-submit" type="button" disabled={action.disabled} onClick={() => void submit(attempt.failed!.input, true)}>{action.pending ? "Saving…" : "Retry adding copy"}</button>
+        <button className="text-action" type="button" disabled={action.disabled} onClick={attempt.clear}>Start a new copy</button>
+      </div> : <CopyForm action={action} submit={submit} label="Add copy"/>}
+      <Feedback action={action}/>
+    </ActionDialog>}
+  </div>;
 }
 export function RecordActions({ userId, entry, section }: { userId: number; entry: LibraryRecord; section: "listening" | "collection" | "ratings" }) {
   const action = usePrivateAction(userId);
@@ -82,7 +122,16 @@ export function RecordActions({ userId, entry, section }: { userId: number; entr
   </div>;
 }
 
-export function RecommendedListen({ userId, recommendationId }: { userId: number; recommendationId: number }) {
-  const action = usePrivateAction(userId);
-  return <div className="library-action"><button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => respondRecommendation(userId, recommendationId, "listen"), "Listen recorded with recommendation credit.")}>Log recommended listen</button><Feedback action={action}/></div>;
+export function RecommendedListen({ userId, recommendationId, sharedAction, label = "Log recommended listen" }: {
+  userId: number; recommendationId: number; sharedAction?: ReturnType<typeof usePrivateAction>; label?: string;
+}) {
+  const ownAction = usePrivateAction(userId);
+  const action = sharedAction ?? ownAction;
+  const attempt = useCreateAttempt(userId, "recommended-listen", recommendationId, action,
+    (_: undefined, key) => respondRecommendation(userId, recommendationId, "listen", key), "Listen recorded with recommendation credit.");
+  return <div className="library-action">
+    <button className="auth-secondary" type="button" disabled={action.disabled} onClick={() => void attempt.submit(undefined, Boolean(attempt.failed))}>{attempt.failed ? "Retry logging listen" : label}</button>
+    {attempt.failed && <button className="text-action" type="button" disabled={action.disabled} onClick={() => void attempt.submit(undefined)}>Log a new listen</button>}
+    {!sharedAction && <Feedback action={action}/>}
+  </div>;
 }

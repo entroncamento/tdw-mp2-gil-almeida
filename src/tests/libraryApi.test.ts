@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeLibraryPage, getSaved, listLibrary, setSaved, isSessionError } from "../features/library/libraryApi";
+import { addCopy, decodeLibraryPage, getSaved, listLibrary, logListen, setSaved, isSessionError } from "../features/library/libraryApi";
 const mbid = "6e335887-60ba-38f0-95af-fae7774336bf";
 const album = { mbid, title: "In Rainbows", first_release_date: "2007-10-10", artists: [{ credited_name: "Radiohead", join_phrase: "" }] };
 const date = "2026-11-30T12:00:00Z";
@@ -56,6 +56,20 @@ describe("Personal library client", () => {
     fetchMock.mockResolvedValueOnce(empty()).mockResolvedValueOnce(json({}, 503));
     await expect(setSaved(7, mbid, true)).rejects.toMatchObject({ status: 503 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  it("sends the supplied attempt key and the same copy payload on a retry", async () => {
+    const key = "a475a18c-e6e3-48ca-a52d-c7d1504113df";
+    const metadata = { acquired_on: null, notes: "A copy" };
+    fetchMock.mockResolvedValueOnce(empty()).mockRejectedValueOnce(new TypeError("Connection lost"));
+    await expect(addCopy(7, mbid, metadata, key)).rejects.toThrow("Connection lost");
+    fetchMock.mockResolvedValueOnce(empty()).mockResolvedValueOnce(json({}, 201));
+    await addCopy(7, mbid, metadata, key);
+    fetchMock.mockResolvedValueOnce(empty()).mockResolvedValueOnce(json({}, 201));
+    await logListen(7, mbid, key);
+    for (const index of [1, 3, 5]) {
+      expect(new Headers(fetchMock.mock.calls[index][1]?.headers).get("Idempotency-Key")).toBe(key);
+    }
+    expect(fetchMock.mock.calls[1][1]?.body).toBe(fetchMock.mock.calls[3][1]?.body);
   });
   it("distinguishes a changed account from provider unavailability", async () => {
     fetchMock.mockResolvedValueOnce(json({}, 409));

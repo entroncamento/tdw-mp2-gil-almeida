@@ -10,7 +10,7 @@ COPY server/musicbrainzProxy.ts ./server/musicbrainzProxy.ts
 ENV VITE_CATALOGUE_SEARCH_BASE_URL=/api/v1/catalogue \
     VITE_CATALOGUE_DETAIL_BASE_URL=/api/v1/catalogue \
     VITE_AUTH_ENABLED=true
-RUN pnpm build
+RUN pnpm typecheck && pnpm build
 
 FROM php:8.4-fpm-bookworm AS backend
 RUN apt-get update \

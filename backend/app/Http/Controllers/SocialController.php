@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\AlbumResource;
 use App\Models\Album;
+use App\Models\ListeningEvent;
 use App\Models\Recommendation;
 use App\Models\User;
+use App\Services\Library\IdempotentCreation;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -52,10 +55,16 @@ class SocialController extends Controller
             ->select('friendships.*', 'low.name as low_name', 'high.name as high_name')
             ->orderByDesc('friendships.id')->offset($offset)->limit(26)->get();
 
+        $friendIds = $rows->whereNotNull('accepted_at')->map(fn ($row) => $row->low_user_id == $id ? $row->high_user_id : $row->low_user_id);
+        $publicProfiles = DB::table('profile_album_lists')->whereIn('user_id', $friendIds)
+            ->where('is_public', true)->distinct()->pluck('user_id')->flip();
+
         return $this->json(['items' => $rows->take(25)->map(fn ($row) => [
             'id' => $row->id,
             'name' => $row->low_user_id == $id ? $row->high_name : $row->low_name,
             'status' => $row->accepted_at !== null ? 'accepted' : ($row->requested_by == $id ? 'outgoing' : 'incoming'),
+            ...($row->accepted_at !== null && $publicProfiles->has($other = ($row->low_user_id == $id ? $row->high_user_id : $row->low_user_id))
+                ? ['public_profile_id' => $other] : []),
         ])->values(), 'next_offset' => $rows->count() > 25 && $offset + 25 <= 10000 ? $offset + 25 : null]);
     }
 
@@ -178,11 +187,9 @@ class SocialController extends Controller
             $now = now();
             if ($action === 'save') {
                 DB::statement('INSERT INTO wishlist_entries (user_id, album_id, recommendation_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, album_id) DO NOTHING', [$id, $row->album_id, $row->id, $now, $now]);
-            } elseif ($action === 'listen') {
-                DB::table('listening_events')->insert(['user_id' => $id, 'album_id' => $row->album_id, 'recommendation_id' => $row->id, 'listened_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
             }
             $status = match ($action) {
-                'save' => 'saved', 'dismiss' => 'dismissed', 'listen' => 'listened'
+                'save' => 'saved', 'dismiss' => 'dismissed'
             };
             if ($row->status !== $status) {
                 $row->status = $status;
@@ -191,5 +198,35 @@ class SocialController extends Controller
 
             return $this->json(['status' => $status]);
         });
+    }
+
+    public function listen(Request $request, string $recommendation, IdempotentCreation $creation): JsonResponse
+    {
+        $user = $request->user();
+        $events = $user->listeningEvents();
+
+        return $creation->run(
+            $request, 'recommended-listen', [$recommendation], $events,
+            fn () => DB::transaction(function () use ($user, $events, $recommendation) {
+                $row = Recommendation::where('recipient_id', $user->id)->whereKey($recommendation)->lockForUpdate()->first();
+                if (! $row) {
+                    throw new HttpResponseException($this->failure('Recommendation not found.', 404));
+                }
+                if ($row->status === 'dismissed') {
+                    throw new HttpResponseException($this->failure('Recommendation has already been processed.', 409));
+                }
+
+                $event = $events->make(['album_id' => $row->album_id, 'listened_at' => now()]);
+                $event->recommendation()->associate($row);
+                $event->save();
+                if ($row->status !== 'listened') {
+                    $row->status = 'listened';
+                    $row->save();
+                }
+
+                return $event;
+            }),
+            fn (ListeningEvent $event) => $this->json(['status' => 'listened', 'listening_event_id' => $event->getKey()]),
+        );
     }
 }

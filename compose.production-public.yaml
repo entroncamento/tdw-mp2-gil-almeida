@@ -1,0 +1,156 @@
+name: spine-public
+
+x-build: &build
+  context: .
+  dockerfile: docker/production/Dockerfile
+
+x-log: &logs
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  app:
+    image: &backend spine-public-app:${SPINE_RELEASE:?Set SPINE_RELEASE}
+    pull_policy: never
+    build:
+      <<: *build
+      target: backend
+    environment: &backend_env
+      APP_NAME: SPINE
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: https://${SPINE_DOMAIN:?Set SPINE_DOMAIN}
+      TRUSTED_PROXY_ADDRESSES: ${SPINE_PROXY_IP:-172.29.80.2}
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_DATABASE: ${SPINE_DB_DATABASE:-rotation}
+      DB_USERNAME: rotation
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      SESSION_COOKIE: spine_public_session
+      SESSION_ENCRYPT: "true"
+      SESSION_HTTP_ONLY: "true"
+      SESSION_SAME_SITE: lax
+      SESSION_SECURE_COOKIE: "true"
+      QUEUE_CONNECTION: database
+      DB_QUEUE_RETRY_AFTER: "90"
+      LOG_CHANNEL: stderr
+      MUSICBRAINZ_CONTACT: ${MUSICBRAINZ_CONTACT:?Set MUSICBRAINZ_CONTACT}
+      MUSICBRAINZ_RESILIENCE_ENABLED: "true"
+    entrypoint: &entry ["/bin/sh", "/opt/spine/with-secrets.sh"]
+    command: ["php-fpm"]
+    volumes: &entry_volume
+      - ./docker/public/with-secrets.sh:/opt/spine/with-secrets.sh:ro
+    secrets: &app_secrets [app_key, db_password]
+    networks: [backend, outbound]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logs
+
+  worker:
+    image: *backend
+    pull_policy: never
+    environment: *backend_env
+    entrypoint: *entry
+    command: ["php", "artisan", "queue:work", "database", "--queue=catalogue", "--sleep=3", "--timeout=60", "--tries=10", "--max-time=3600"]
+    volumes: *entry_volume
+    secrets: *app_secrets
+    networks: [backend, outbound]
+    depends_on:
+      db: { condition: service_healthy }
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 75s
+    healthcheck:
+      test: ["CMD-SHELL", "for f in /proc/[0-9]*/cmdline; do (tr '\\000' ' ' <\"$$f\" | grep -q '^php artisan queue:work database --queue=catalogue ') 2>/dev/null && exit 0; done; exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logs
+
+  web:
+    image: spine-public-web:${SPINE_RELEASE:?Set SPINE_RELEASE}
+    pull_policy: never
+    build:
+      <<: *build
+      target: web
+    networks: [ingress, backend]
+    depends_on: [app]
+    restart: unless-stopped
+    logging: *logs
+
+  edge:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      SPINE_DOMAIN: ${SPINE_DOMAIN:?Set SPINE_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL}
+    volumes:
+      - ./docker/public/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${BETA_ACCESS_FILE:?Set BETA_ACCESS_FILE}:/etc/caddy/access.caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      outbound: {}
+      ingress:
+        ipv4_address: ${SPINE_PROXY_IP:-172.29.80.2}
+    depends_on: [web]
+    restart: unless-stopped
+    logging: *logs
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: rotation
+      POSTGRES_USER: rotation
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes: [postgres_data:/var/lib/postgresql]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rotation -d rotation"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    logging: *logs
+
+  backup:
+    build:
+      context: ./docker/public
+      dockerfile: backup.Dockerfile
+    environment:
+      BACKUP_DESTINATION: ${BACKUP_DESTINATION:?Set BACKUP_DESTINATION}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      PGDATABASE: ${SPINE_DB_DATABASE:-rotation}
+      RCLONE_CONFIG: /run/secrets/backup_config
+    secrets: [db_password, backup_config]
+    networks: [backend, outbound]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logs
+
+networks:
+  backend: { internal: true }
+  ingress:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${SPINE_INGRESS_SUBNET:-172.29.80.0/24}
+          ip_range: ${SPINE_INGRESS_POOL:-172.29.80.128/25}
+  outbound: {}
+
+secrets:
+  app_key:
+    file: ${APP_KEY_FILE:?Set APP_KEY_FILE}
+  db_password:
+    file: ${DB_PASSWORD_FILE:?Set DB_PASSWORD_FILE}
+  backup_config:
+    file: ${BACKUP_CONFIG_FILE:?Set BACKUP_CONFIG_FILE}
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

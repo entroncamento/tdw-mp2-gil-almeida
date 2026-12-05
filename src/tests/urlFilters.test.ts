@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readExploreFilters, readLibraryFilters, updateParams } from "../utils/urlFilters";
+import { readExploreFilters, readLibraryFilters, updateExploreSort, updateParams } from "../utils/urlFilters";
 import { albumReturnPath, catalogueReturnPath, libraryReturnPath } from "../types/navigation";
 
 describe("URL filters", () => {
@@ -9,6 +9,14 @@ describe("URL filters", () => {
   it("restores a shared search URL", () => {
     expect(readExploreFilters(new URLSearchParams("q=Title+Fight&sort=artist&page=2")))
       .toEqual({ query: "Title Fight", scope: "main", sort: "artist", page: 2 });
+  });
+  it("goes to page one when the sort changes and clears the selected record", () => {
+    const original = new URLSearchParams("q=record&catalogue=local&page=2&record=active&sort=artist");
+    const next = updateExploreSort(original, "release-year");
+    expect(readExploreFilters(next)).toEqual({ query: "record", sort: "release-year", scope: "main", page: 1 });
+    expect(next.has("record")).toBe(false);
+    expect(next.get("catalogue")).toBe("local");
+    expect(updateExploreSort(next, "recent").has("sort")).toBe(false);
   });
   it.each(["-5", "0", "1.5", "abc", "9007199254740992"])("rejects invalid page %s", (page) => {
     expect(readExploreFilters(new URLSearchParams({ page, sort: "invalid" })))

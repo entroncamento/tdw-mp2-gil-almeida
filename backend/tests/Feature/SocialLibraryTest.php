@@ -126,7 +126,10 @@ class SocialLibraryTest extends TestCase
         $this->getJson('/api/v1/library/wishlist?source=self')->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/library/wishlist?'.http_build_query(['source' => 'friend', 'friend' => $sender->name]))->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/library/wishlist?friend=unknown')->assertJsonCount(0, 'data');
-        $this->postJson($path.'/listen')->assertOk()->assertJsonPath('data.status', 'listened');
+        $key = ['Idempotency-Key' => '6f28e983-970c-45cb-bb1e-2bc084adec57'];
+        $id = $this->postJson($path.'/listen', [], $key)->assertOk()->assertJsonPath('data.status', 'listened')->json('data.listening_event_id');
+        $this->postJson($path.'/listen', [], $key)->assertOk()->assertHeader('Idempotency-Replayed', 'true')
+            ->assertJsonPath('data.listening_event_id', $id);
         $this->postJson($path.'/listen')->assertOk();
         $this->assertDatabaseCount('listening_events', 2);
         $this->getJson('/api/v1/library/listening?source=friend')->assertOk()->assertJsonPath('data.0.recommended_by', $sender->name)->assertJsonCount(2, 'data');

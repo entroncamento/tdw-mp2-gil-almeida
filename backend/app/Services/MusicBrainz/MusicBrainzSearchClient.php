@@ -9,7 +9,7 @@ use RuntimeException;
 
 class MusicBrainzSearchClient
 {
-    public function releaseGroups(string $query, int $limit, int $offset): array
+    public function artist(string $mbid): array
     {
         $contact = config('services.musicbrainz.contact');
 
@@ -23,12 +23,40 @@ class MusicBrainzSearchClient
                 ->withHeaders(['User-Agent' => "Rotation/0.1.0 ($contact)"])
                 ->connectTimeout(5)
                 ->timeout(config('services.musicbrainz.timeout'))
+                ->get('/artist/'.$mbid, ['fmt' => 'json', 'inc' => 'genres+url-rels'])
+        )->throw()->json();
+
+        if (! is_array($payload) || ($payload['id'] ?? null) !== $mbid
+            || ! is_string($payload['name'] ?? null) || trim($payload['name']) === '') {
+            throw new RuntimeException('Invalid MusicBrainz artist response.');
+        }
+
+        return $payload;
+    }
+
+    public function releaseGroups(string $query, int $limit, int $offset, ?UpstreamDeadline $deadline = null): array
+    {
+        $contact = config('services.musicbrainz.contact');
+
+        if (! is_string($contact) || trim($contact) === '') {
+            throw new RuntimeException('MusicBrainz contact is missing.');
+        }
+
+        $timeout = (float) config('services.musicbrainz.timeout');
+        $payload = app(MusicBrainzTransport::class)->send(
+            fn () => Http::baseUrl(config('services.musicbrainz.base_url'))
+                ->acceptJson()
+                ->when($deadline !== null, fn ($request) => $request->withoutRedirecting())
+                ->withHeaders(['User-Agent' => "Rotation/0.1.0 ($contact)"])
+                ->connectTimeout($deadline?->timeout(3) ?? 5)
+                ->timeout($deadline?->timeout(min(4, $timeout)) ?? $timeout)
                 ->get('/release-group', [
                     'query' => $query,
                     'fmt' => 'json',
                     'limit' => $limit,
                     'offset' => $offset,
-                ])
+                ]),
+            $deadline,
         )->throw()->json();
 
         if (! is_array($payload)

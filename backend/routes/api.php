@@ -1,8 +1,11 @@
 <?php
 
+use App\Http\Controllers\ArchiveController;
+use App\Http\Controllers\ArchiveStudioController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogueController;
 use App\Http\Controllers\CollectionController;
+use App\Http\Controllers\CommunityAlbumsController;
 use App\Http\Controllers\LibraryActivityController;
 use App\Http\Controllers\LocalCatalogueController;
 use App\Http\Controllers\SocialController;
@@ -10,12 +13,17 @@ use App\Http\Controllers\WishlistController;
 use App\Http\Middleware\EnsureLibraryAccount;
 use Illuminate\Support\Facades\Route;
 
+Route::get('v1/profiles/{user}/album-lists', [\App\Http\Controllers\ProfileAlbumListsController::class, 'publicProfile'])
+    ->where('user', '[1-9][0-9]{0,17}')->middleware('throttle:60,1');
+
 Route::prefix('v1/catalogue')->group(function () {
     Route::get('/search', [CatalogueController::class, 'search']);
     Route::get('/local-search', LocalCatalogueController::class);
+    Route::get('/community-albums', CommunityAlbumsController::class);
+    Route::get('/artists/{mbid}', [CatalogueController::class, 'artist'])->whereUuid('mbid')->middleware('throttle:catalogue-detail');
     Route::get('/albums/{mbid}/releases', [CatalogueController::class, 'releases']);
-    Route::get('/albums/{mbid}', [CatalogueController::class, 'album']);
-    Route::get('/releases/{mbid}', [CatalogueController::class, 'release']);
+    Route::get('/albums/{mbid}', [CatalogueController::class, 'album'])->middleware('throttle:catalogue-detail');
+    Route::get('/releases/{mbid}', [CatalogueController::class, 'release'])->middleware('throttle:catalogue-detail');
 });
 
 // Session-backed first-party routes. Keep the public catalogue stateless.
@@ -27,6 +35,12 @@ Route::prefix('v1/auth')->middleware('web')->group(function () {
 });
 
 Route::prefix('v1/library')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class])->group(function () {
+    Route::get('/profile-album-lists', [\App\Http\Controllers\ProfileAlbumListsController::class, 'index']);
+    Route::post('/profile-album-lists', [\App\Http\Controllers\ProfileAlbumListsController::class, 'save'])->middleware('throttle:library-write');
+    Route::put('/profile-album-lists/{list}', [\App\Http\Controllers\ProfileAlbumListsController::class, 'save'])->where('list', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::delete('/profile-album-lists/{list}', [\App\Http\Controllers\ProfileAlbumListsController::class, 'destroy'])->where('list', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/liner-notes', [\App\Http\Controllers\LinerNotesController::class, 'show']);
+    Route::put('/liner-notes', [\App\Http\Controllers\LinerNotesController::class, 'update'])->middleware('throttle:library-write');
     Route::get('/wishlist', [WishlistController::class, 'index']);
     Route::get('/wishlist/{mbid}', [WishlistController::class, 'show']);
     Route::put('/wishlist/{mbid}', [WishlistController::class, 'store'])->middleware('throttle:library-write');
@@ -59,5 +73,45 @@ Route::prefix('v1/social')->middleware(['web', 'auth:sanctum', EnsureLibraryAcco
     Route::get('/recommendations', [SocialController::class, 'recommendations']);
     Route::post('/recommendations', [SocialController::class, 'recommend'])->middleware('throttle:library-write');
     Route::put('/recommendations/{recommendation}/{action}', [SocialController::class, 'respond'])->where('recommendation', '[1-9][0-9]{0,17}')->whereIn('action', ['save', 'dismiss'])->middleware('throttle:library-write');
-    Route::post('/recommendations/{recommendation}/{action}', [SocialController::class, 'respond'])->where('recommendation', '[1-9][0-9]{0,17}')->where('action', 'listen')->middleware('throttle:library-write');
+    Route::post('/recommendations/{recommendation}/listen', [SocialController::class, 'listen'])->where('recommendation', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+});
+
+Route::prefix('v1/archive')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class])->group(function () {
+    Route::get('/artists', [ArchiveController::class, 'artists']);
+    Route::get('/artists/{mbid}', [ArchiveController::class, 'artist'])->whereUuid('mbid');
+    Route::get('/artists/{mbid}/listening', [ArchiveController::class, 'artistListening'])->whereUuid('mbid');
+    Route::get('/artists/{mbid}/listening/history', [ArchiveController::class, 'artistListeningHistory'])->whereUuid('mbid');
+    Route::get('/diary', [ArchiveController::class, 'diary']);
+    Route::patch('/diary/{event}', [ArchiveController::class, 'note'])->where('event', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/club', [ArchiveController::class, 'club']);
+    Route::put('/sharing', [ArchiveController::class, 'sharing'])->middleware('throttle:library-write');
+    Route::get('/collection', [ArchiveController::class, 'collection']);
+    Route::patch('/collection/{item}', [ArchiveController::class, 'copy'])->where('item', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/editions', [ArchiveController::class, 'editions']);
+    Route::match(['PUT', 'DELETE'], '/editions/{mbid}', [ArchiveController::class, 'saveEdition'])->whereUuid('mbid')->middleware('throttle:library-write');
+    Route::get('/dna', [ArchiveController::class, 'dna']);
+    Route::get('/rated-albums', [ArchiveController::class, 'ratedAlbums']);
+    Route::match(['GET', 'POST'], '/recommended-albums', \App\Http\Controllers\ArchiveRecommendationsController::class)->middleware('throttle:10,1');
+    Route::get('/discover-albums', \App\Http\Controllers\ArchiveDiscoveryController::class)->middleware('throttle:20,1');
+});
+
+Route::prefix('v1/archive/studio')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class])->group(function () {
+    Route::get('/passports', [ArchiveStudioController::class, 'passports']);
+    Route::get('/passports/{item}', [ArchiveStudioController::class, 'passport'])->where('item', '[1-9][0-9]{0,17}');
+    Route::patch('/passports/{item}', [ArchiveStudioController::class, 'updatePassport'])->where('item', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/records', [ArchiveStudioController::class, 'sessionRecords']);
+    Route::get('/sessions', [ArchiveStudioController::class, 'sessions']);
+    Route::post('/sessions', [ArchiveStudioController::class, 'createSession'])->middleware('throttle:library-write');
+    Route::put('/sessions/{session}/complete', [ArchiveStudioController::class, 'completeSession'])->where('session', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::delete('/sessions/{session}', [ArchiveStudioController::class, 'deleteSession'])->where('session', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/maps', [ArchiveStudioController::class, 'maps']);
+    Route::get('/challenges', [ArchiveStudioController::class, 'challenges']);
+    Route::post('/challenges', [ArchiveStudioController::class, 'createChallenge'])->middleware('throttle:library-write');
+    Route::delete('/challenges/{challenge}', [ArchiveStudioController::class, 'deleteChallenge'])->where('challenge', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/lastfm-import', [\App\Http\Controllers\LastFmImportController::class, 'show']);
+    Route::post('/lastfm-import', [\App\Http\Controllers\LastFmImportController::class, 'store'])->middleware('throttle:library-write');
+    Route::get('/scrobbles', [ArchiveStudioController::class, 'scrobbles']);
+    Route::post('/scrobbles', [ArchiveStudioController::class, 'importScrobbles'])->middleware('throttle:library-write');
+    Route::delete('/scrobbles', [ArchiveStudioController::class, 'clearScrobbles'])->middleware('throttle:library-write');
+    Route::get('/yearbook', [ArchiveStudioController::class, 'yearbook']);
 });

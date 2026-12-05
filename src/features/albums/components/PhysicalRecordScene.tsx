@@ -5,8 +5,10 @@ import type { ObjectPart } from '../physicalGesture';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export type ScanStatus = 'loading' | 'ready' | 'missing' | 'failed';
-type Props = { opened: boolean; extracted: boolean; bookletOut: boolean; onHit: (part: ObjectPart, pointerId: number) => void; rotation: [number, number]; reduced: boolean; front?: string; back?: string; disc?: string; tray?: string; inside?: string; title: string; onTexture: (slot: string, status: ScanStatus) => void };
-function useScan(url: string | undefined, label: string, slot: string, onTexture: Props['onTexture'], title = '') {
+export type RecordPointerTilt = { x: number; y: number; invalidate?: () => void };
+type Props = { opened: boolean; extracted: boolean; bookletOut: boolean; onHit: (part: ObjectPart, pointerId: number) => void; rotation: [number, number]; reduced: boolean; front?: string; back?: string; disc?: string; tray?: string; inside?: string; title: string; onTexture: (slot: string, status: ScanStatus) => void; fallback: React.ReactNode; onFrontFrame?: () => void; pointerTilt?: RecordPointerTilt };
+const MAX_POINTER_TILT = THREE.MathUtils.degToRad(7);
+export function useScan(url: string | undefined, label: string, slot: string, onTexture: Props['onTexture'], title = '') {
   const [value, setValue] = useState<{ key: string; texture: THREE.Texture }>();
   const key = `${url ?? ''}:${label}:${title}`;
   useEffect(() => {
@@ -35,16 +37,16 @@ function useScan(url: string | undefined, label: string, slot: string, onTexture
   }, [url, label, slot, onTexture, title, key]);
   return value?.key === key ? value.texture : null;
 }
-function ScanPlane({ texture, size, at, reverse = false }: { texture: THREE.Texture | null; size: [number, number]; at: [number, number, number]; reverse?: boolean }) {
+export function ScanPlane({ texture, size, at, reverse = false, onAfterRender }: { texture: THREE.Texture | null; size: [number, number]; at: [number, number, number]; reverse?: boolean; onAfterRender?: () => void }) {
   const image = texture?.image as { width?: number; height?: number } | undefined;
   const ratio = image?.width && image?.height ? image.width / image.height : 1;
-  return <mesh position={at} rotation={[0, reverse ? Math.PI : 0, 0]}><planeGeometry args={[Math.min(size[0], size[1] * ratio),Math.min(size[1],size[0]/ratio)]}/><meshBasicMaterial key={texture?.uuid ?? "untextured"} map={texture} color={texture ? '#ffffff' : '#30333a'} toneMapped={false}/></mesh>;
+  return <mesh position={at} rotation={[0, reverse ? Math.PI : 0, 0]} onAfterRender={onAfterRender}><planeGeometry args={[Math.min(size[0], size[1] * ratio),Math.min(size[1],size[0]/ratio)]}/><meshBasicMaterial key={texture?.uuid ?? "untextured"} map={texture} color={texture ? '#ffffff' : '#30333a'} toneMapped={false}/></mesh>;
 }
-const MODEL_URL = `${import.meta.env.BASE_URL}models/cd-jewel-case.glb?v=optical-2`;
+export const MODEL_URL = `${import.meta.env.BASE_URL}models/cd-jewel-case.glb?v=optical-2`;
 
 // The GLB contains the author's original meshes, normalized to face +Z.
 // Named nodes are independent and their geometry uses a common scale.
-function useJewelParts() {
+export function useJewelParts() {
   const { scene } = useLoader(GLTFLoader, MODEL_URL);
   return useMemo(() => {
     function part(name: string) {
@@ -59,6 +61,7 @@ function useJewelParts() {
 function RecordObject(props: Props) {
   const model = useJewelParts();
   const root = useRef<THREE.Group>(null), lid = useRef<THREE.Group>(null), disc = useRef<THREE.Group>(null), booklet = useRef<THREE.Group>(null);
+  const hover = useRef<THREE.Group>(null);
   const front = useScan(props.front, 'FRONT SCAN UNAVAILABLE', 'front', props.onTexture, props.title);
   const back = useScan(props.back, 'BACK SCAN UNAVAILABLE', 'back', props.onTexture);
   const inside = useScan(props.inside, 'BOOKLET SCAN UNAVAILABLE', 'inside', props.onTexture);
@@ -67,6 +70,13 @@ function RecordObject(props: Props) {
   const ready = (texture: THREE.Texture | null) => texture !== null && !(texture instanceof THREE.CanvasTexture);
   const invalidate = useThree(s => s.invalidate);
   const size = useThree(s => s.size);
+  const { pointerTilt } = props;
+  useEffect(() => {
+    if (!pointerTilt) return;
+    pointerTilt.invalidate = invalidate;
+    invalidate();
+    return () => { pointerTilt.invalidate = undefined; };
+  }, [pointerTilt, invalidate]);
   useEffect(() => { invalidate(); }, [props.opened, props.extracted, props.bookletOut, props.rotation, props.reduced, front, back, inside, printedDisc, tray, invalidate, size.width, size.height]);
   useFrame(({ camera }, dt) => {
     if (!root.current || !lid.current || !disc.current || !booklet.current) return;
@@ -75,9 +85,19 @@ function RecordObject(props: Props) {
     const zoom = Math.min(1.82, 3.40 / 1.62, 3.40 * (size.width / Math.max(1,size.height)) / width);
     const d = props.reduced ? 1 : 1 - Math.exp(-Math.max(1/120, Math.min(dt, .05)) * 10);
     let remaining = 0;
-    function step(from: number, to: number) { const next = Math.abs(to-from) < .001 ? to : THREE.MathUtils.lerp(from,to,d); remaining += Math.abs(to-next); return next; }
+    function step(from: number, to: number) {
+      const next = THREE.MathUtils.lerp(from, to, d);
+      if (Math.abs(to - next) <= .001) return to;
+      remaining += Math.abs(to - next);
+      return next;
+    }
     root.current.rotation.x = step(root.current.rotation.x, props.rotation[0]);
     root.current.rotation.y = step(root.current.rotation.y, props.rotation[1]);
+    if (hover.current) {
+      // Apply the tilt in camera-facing axes, even when looking at the back of the case.
+      hover.current.rotation.x = step(hover.current.rotation.x, props.reduced ? 0 : (pointerTilt?.y ?? 0) * MAX_POINTER_TILT);
+      hover.current.rotation.y = step(hover.current.rotation.y, props.reduced ? 0 : (pointerTilt?.x ?? 0) * MAX_POINTER_TILT);
+    }
     const center = props.bookletOut ? .96 : props.extracted ? .30 : props.opened ? .70 : 0;
     root.current.position.x = step(root.current.position.x, center * Math.cos(props.rotation[1]));
     lid.current.rotation.y = step(lid.current.rotation.y, angle);
@@ -92,7 +112,7 @@ function RecordObject(props: Props) {
     camera.zoom = step(camera.zoom, zoom); camera.updateProjectionMatrix();
     if (remaining > .001) invalidate();
   });
-  return <group ref={root} rotation={[.17,-.37,0]} onPointerDown={event => { event.stopPropagation(); props.onHit("case", event.pointerId); }}>
+  return <group ref={hover}><group ref={root} rotation={[.17,-.37,0]} onPointerDown={event => { event.stopPropagation(); props.onHit("case", event.pointerId); }}>
     <primitive object={model.base} dispose={null}/>
     {/* Artwork surfaces supplement the original moulded geometry; no sample artwork is embedded. */}
     {ready(back) && <ScanPlane texture={back} size={[1.40,1.27]} at={[0,0,-.034]} reverse/>}
@@ -106,13 +126,13 @@ function RecordObject(props: Props) {
       <primitive object={model.lid} dispose={null}/>
       <group ref={booklet} position={[.7771875,0,.025]} onPointerDown={event => { if (props.opened) { event.stopPropagation(); props.onHit("booklet", event.pointerId); } }}>
         <primitive object={model.booklet} dispose={null}/>
-        <ScanPlane texture={front} size={[1.285,1.280]} at={[0,0,.002]}/>
+        <ScanPlane texture={front} size={[1.285,1.280]} at={[0,0,.002]} onAfterRender={ready(front) ? props.onFrontFrame : undefined}/>
         {ready(inside) && <ScanPlane texture={inside} size={[1.285,1.280]} at={[0,0,-.002]} reverse/>}
       </group>
     </group>
-  </group>;
+  </group></group>;
 }
-function StudioLighting() {
+export function StudioLighting() {
   const { gl, scene, invalidate } = useThree();
   useEffect(() => {
     const room = new RoomEnvironment();
@@ -132,8 +152,8 @@ function StudioLighting() {
   return null;
 }
 export default function PhysicalRecordScene(props: Props) {
-  return <Canvas frameloop="demand" dpr={[1,1.5]} camera={{ position: [0,0,5.6], fov: 34, zoom: 1.2, near: .1, far: 30 }} gl={{ antialias: true, alpha: false }} fallback={<p className="physical-message">WebGL unavailable. Use the scans view.</p>}>
-    <color attach="background" args={["#e7e9ed"]}/><StudioLighting/><ambientLight intensity={.16}/><directionalLight position={[3,4,5]} intensity={1.0}/><directionalLight position={[-3,1,3]} intensity={.35} color="#e0e5eb"/>
+  return <Canvas frameloop="demand" dpr={[1,1.5]} camera={{ position: [0,0,5.6], fov: 34, zoom: 1.2, near: .1, far: 30 }} gl={{ antialias: true, alpha: true }} onCreated={({ gl }) => gl.setClearAlpha(0)} fallback={props.fallback}>
+    <StudioLighting/><ambientLight intensity={.16}/><directionalLight position={[3,4,5]} intensity={1.0}/><directionalLight position={[-3,1,3]} intensity={.35} color="#e0e5eb"/>
     <RecordObject {...props}/>
   </Canvas>;
 }

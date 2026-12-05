@@ -89,6 +89,7 @@ class AuthController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                ...($user->avatar_preset === null ? [] : ['avatar_preset' => $user->avatar_preset]),
             ],
         ], $status)->header('Cache-Control', 'private, no-store');
     }

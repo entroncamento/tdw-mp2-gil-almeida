@@ -1,8 +1,10 @@
 import { libraryAlbum, LibraryError, privateRead, privateWrite } from "./libraryApi";
+import { avatarPreset, type AvatarPreset } from "../profile/avatarPresets";
+import { json } from "./libraryApi";
 import type { Album } from "../../types/album";
 
-export type Friendship = { id: number; publicProfileId?: number; name: string; status: "incoming" | "outgoing" | "accepted" };
-export type Recommendation = { id: number; sender: string; recipient: string; message: string | null; status: "pending" | "saved" | "dismissed" | "listened"; album: Album };
+export type Friendship = { id: number; publicProfileId?: number; avatar?: AvatarPreset | null; seen: boolean; name: string; status: "incoming" | "outgoing" | "accepted" };
+export type Recommendation = { id: number; sender: string; recipient: string; senderAvatar?: AvatarPreset | null; recipientAvatar?: AvatarPreset | null; editionId?: string; seen: boolean; message: string | null; status: "pending" | "saved" | "dismissed" | "listened"; album: Album };
 export type SocialPage<T> = { items: T[]; nextOffset: number | null };
 const root = "/api/v1/social";
 const malformed = () => new LibraryError(502, "Invalid social response.");
@@ -26,14 +28,14 @@ export async function friends(user: number, offset: number, signal?: AbortSignal
   return page(await privateRead(user, `${root}/friends?offset=${offset}`, signal), offset, value => {
     const row = object(value); const status = row.status;
     if (status !== "incoming" && status !== "outgoing" && status !== "accepted") throw malformed();
-    return { id: numericId(row.id), name: text(row.name), status, ...(row.public_profile_id == null ? {} : { publicProfileId: numericId(row.public_profile_id) }) };
+    return { id: numericId(row.id), name: text(row.name), status, avatar: avatarPreset(row.avatar_preset), seen: row.seen === true, ...(row.public_profile_id == null ? {} : { publicProfileId: numericId(row.public_profile_id) }) };
   });
 }
 export async function recommendations(user: number, direction: "incoming" | "outgoing", offset: number, signal?: AbortSignal): Promise<SocialPage<Recommendation>> {
   return page(await privateRead(user, `${root}/recommendations?direction=${direction}&offset=${offset}`, signal), offset, value => {
     const row = object(value); const status = row.status;
     if (status !== "pending" && status !== "saved" && status !== "dismissed" && status !== "listened") throw malformed();
-    return { id: numericId(row.id), sender: text(row.sender), recipient: text(row.recipient), message: row.message === null ? null : text(row.message), status, album: libraryAlbum(row.album) };
+    return { id: numericId(row.id), sender: text(row.sender), recipient: text(row.recipient), seen: row.seen === true, senderAvatar: avatarPreset(row.sender_avatar), recipientAvatar: avatarPreset(row.recipient_avatar), editionId: typeof row.edition_mbid === 'string' ? row.edition_mbid : undefined, message: row.message === null ? null : text(row.message), status, album: libraryAlbum(row.album) };
   });
 }
 export const rotateFriendCode = (user: number) => privateWrite(user, `${root}/code`, "PUT");
@@ -47,4 +49,21 @@ export async function suggestions(user: number, signal?: AbortSignal): Promise<{
   const data = object(await privateRead(user, `${root}/suggestions`, signal)).data;
   if (!Array.isArray(data) || data.length > 20) throw malformed();
   return data.map(value => { const row = object(value); return { album: libraryAlbum(row.album), matchingGenres: numericId(row.matching_genres) }; });
+}
+
+export async function unreadSocial(user: number, signal?: AbortSignal) {
+  return object(object(await privateRead(user, `${root}/unread`, signal)).data).unread === true;
+}
+export async function markSocialSeen(user: number, section: "friends" | "recommendations", ids: number[]) {
+  return object(object(await json(await privateWrite(user, `${root}/seen`, "POST", { section, ids }))).data).unread === true;
+}
+export async function ownUsername(user: number, signal?: AbortSignal) {
+  const value = object(object(await privateRead(user, `${root}/username`, signal)).data).username;
+  return value == null ? null : text(value);
+}
+export const claimUsername = (user: number, username: string) => privateWrite(user, `${root}/username`, "PUT", { username });
+export const addFriendByUsername = (user: number, username: string) => privateWrite(user, `${root}/friends`, "POST", { username });
+export async function lookupFriend(user: number, username: string, signal?: AbortSignal) {
+  const value = object(object(await privateRead(user, `${root}/lookup?${new URLSearchParams({ username })}`, signal)).data);
+  return { username: text(value.username), name: text(value.name), avatar: avatarPreset(value.avatar_preset) };
 }

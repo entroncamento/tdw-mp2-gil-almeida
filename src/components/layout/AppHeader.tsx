@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { unreadSocial } from "../../features/library/socialApi";
 import { ProfileAvatar } from "../../features/profile/ProfileAvatar";
 import { CommandPalette } from "./CommandPalette";
 import { Link, useLocation } from "react-router-dom";
@@ -14,6 +16,13 @@ const primaryNavigation: NavigationItem[] = [
 export function AppHeader({ activePage }: { activePage?: Page }) {
   const auth = useAuth();
   const location = useLocation();
+  const userId = auth.user?.id;
+  const unread = useQuery({
+    queryKey: ["library", userId, "social", "unread"],
+    queryFn: ({ signal }) => unreadSocial(userId!, signal),
+    enabled: userId !== undefined && !auth.busy,
+    refetchInterval: 15000,
+  });
   return (
     <header className="site-header prototype-header">
       <div className="shell header-inner">
@@ -45,11 +54,11 @@ export function AppHeader({ activePage }: { activePage?: Page }) {
           <details className="header-more" onClick={event => {
             if (event.target instanceof Element && event.target.closest("a")) event.currentTarget.open = false;
           }}>
-            <summary aria-label="More navigation">···</summary>
+            <summary aria-label={unread.data ? "More navigation, unread social activity" : "More navigation"}>{unread.data && <span className="social-unread-dot" aria-hidden="true" />}···</summary>
             <nav aria-label="More navigation">
               {auth.status !== "disabled" && <Link to="/friends">Friends</Link>}
               <Link to="/about">About</Link>
-              {auth.user && <Link to="/account">Account</Link>}
+              {auth.user && <Link to="/account"><ProfileAvatar className="social-avatar" name={auth.user.name} preset={auth.user.avatar_preset} />Account</Link>}
             </nav>
           </details>
         </div>

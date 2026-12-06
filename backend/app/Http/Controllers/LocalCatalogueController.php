@@ -27,12 +27,18 @@ class LocalCatalogueController extends Controller
         }
         $limit = (int) ($input['limit'] ?? 25);
         $offset = (int) ($input['offset'] ?? 0);
-        $albums = Album::query()->whereRaw('lower(primary_type) = ?', ['album']);
+        $soundtrack = "EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(NULLIF(secondary_types, 'null'::jsonb), '[]'::jsonb)) AS secondary(value) WHERE lower(value) = 'soundtrack')";
+        $albums = Album::query()->where(function ($query) use ($term, $soundtrack) {
+            $query->whereRaw('lower(primary_type) = ?', ['album']);
+            if ($term !== '') {
+                $query->orWhereRaw($soundtrack);
+            }
+        });
 
         // The local index is deliberately partial: a release group's official status
         // may not be known until at least one edition has been imported.
         if (($input['scope'] ?? 'main') === 'main') {
-            $albums->whereRaw("NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(NULLIF(secondary_types, 'null'::jsonb), '[]'::jsonb)) AS secondary(value) WHERE lower(value) IN (?, ?, ?, ?, ?))", [
+            $albums->whereRaw(($term !== '' ? "($soundtrack OR " : "(")."NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(NULLIF(secondary_types, 'null'::jsonb), '[]'::jsonb)) AS secondary(value) WHERE lower(value) IN (?, ?, ?, ?, ?)))", [
                 'live', 'compilation', 'remix', 'demo', 'dj-mix',
             ]);
         }

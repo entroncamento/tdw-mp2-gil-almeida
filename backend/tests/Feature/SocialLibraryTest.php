@@ -50,6 +50,33 @@ class SocialLibraryTest extends TestCase
         return DB::table('recommendations')->first()->id;
     }
 
+    public function test_username_requests_and_read_state_are_scoped_to_the_recipient(): void
+    {
+        [$sender, $recipient] = User::factory()->count(2)->create(['name' => 'Same display name'])->all();
+        $this->getJson(self::API.'/lookup?username=listener')->assertUnauthorized();
+        $this->asAccount($recipient)->putJson(self::API.'/username', ['username' => '@Listener'])->assertOk()
+            ->assertJsonPath('data.username', 'listener');
+        $this->putJson(self::API.'/username', ['username' => 'another'])->assertConflict();
+        $this->asAccount($sender)->putJson(self::API.'/username', ['username' => 'LISTENER'])->assertConflict();
+        $this->getJson(self::API.'/lookup?username=Listener')->assertOk()
+            ->assertExactJson(['data' => ['username' => 'listener', 'name' => 'Same display name', 'avatar_preset' => null]]);
+        $this->getJson(self::API.'/lookup?username=listen')->assertNotFound();
+        $this->postJson(self::API.'/friends', ['username' => 'listener'])->assertOk();
+        $friend = DB::table('friendships')->first()->id;
+        $this->postJson(self::API.'/seen', ['section' => 'friends', 'ids' => [$friend]])->assertOk();
+        $this->asAccount($recipient)->getJson(self::API.'/unread')->assertJsonPath('data.unread', true);
+        $this->postJson(self::API.'/seen', ['section' => 'friends', 'ids' => [$friend]])->assertJsonPath('data.unread', false);
+        $this->getJson(self::API.'/friends')->assertJsonPath('data.items.0.status', 'incoming')
+            ->assertJsonPath('data.items.0.seen', true);
+        $this->putJson(self::API.'/friends/'.$friend.'/accept')->assertOk();
+
+        $album = Album::factory()->create();
+        $rec = $this->send($sender, $friend, $album);
+        $this->asAccount($recipient)->getJson(self::API.'/unread')->assertJsonPath('data.unread', true);
+        $this->postJson(self::API.'/seen', ['section' => 'recommendations', 'ids' => [$rec]])->assertJsonPath('data.unread', false);
+        $this->getJson(self::API.'/recommendations?direction=incoming')->assertJsonPath('data.items.0.status', 'pending');
+    }
+
     public function test_private_routes_and_account_precondition(): void
     {
         $this->getJson(self::API.'/code')->assertUnauthorized();

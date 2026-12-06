@@ -29,11 +29,14 @@ const object = (value: unknown): JsonObject => {
 };
 const text = (value: unknown) => typeof value === "string" ? value : "";
 
-export function buildAlbumQuery(query: string, scope: AlbumScope = "main") {
+export function buildAlbumQuery(query: string, scope: AlbumScope = "main", includeSoundtracks = false) {
   const term = query.trim().slice(0, 120).replace(/[\\"]/g, "\\$&");
-  const base = "primarytype:album AND status:official";
+  const soundtracks = Boolean(term) && includeSoundtracks;
+  const base = soundtracks
+    ? "(primarytype:album OR secondarytype:soundtrack) AND status:official"
+    : "primarytype:album AND status:official";
   const scoped = scope === "main"
-    ? `${base} AND NOT (secondarytype:live OR secondarytype:compilation OR secondarytype:remix OR secondarytype:demo OR secondarytype:"dj-mix")`
+    ? `${base} AND ${soundtracks ? "(secondarytype:soundtrack OR " : ""}NOT (secondarytype:live OR secondarytype:compilation OR secondarytype:remix OR secondarytype:demo OR secondarytype:"dj-mix")${soundtracks ? ")" : ""}`
     : base;
   return term ? `${scoped} AND (releasegroup:"${term}" OR artist:"${term}"^4)` : scoped;
 }
@@ -133,7 +136,7 @@ export function searchProfileAlbums(query: string, page: number, signal?: AbortS
 }
 
 export async function searchAlbums(query: string, page: number, signal?: AbortSignal, scope: AlbumScope = "main", source: CatalogueSource = "online", sort: ExploreSort = "recent") {
-  return searchAlbumPage(buildAlbumQuery(query, scope), page, signal, source, { query, scope, sort });
+  return searchAlbumPage(buildAlbumQuery(query, scope, true), page, signal, source, { query, scope, sort });
 }
 
 async function searchAlbumPage(expression: string, page: number, signal?: AbortSignal, source: CatalogueSource = "online", local?: { query: string; scope: AlbumScope; sort: ExploreSort }) {

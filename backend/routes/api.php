@@ -63,6 +63,11 @@ Route::prefix('v1/library')->middleware(['web', 'auth:sanctum', EnsureLibraryAcc
 });
 
 Route::prefix('v1/social')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class])->group(function () {
+    Route::get('/unread', [SocialController::class, 'unread'])->middleware('throttle:60,1');
+    Route::post('/seen', [SocialController::class, 'seen'])->middleware('throttle:60,1');
+    Route::get('/username', [SocialController::class, 'username']);
+    Route::put('/username', [SocialController::class, 'claimUsername'])->middleware('throttle:library-write');
+    Route::get('/lookup', [SocialController::class, 'lookup'])->middleware('throttle:15,1');
     Route::get('/code', [SocialController::class, 'code']);
     Route::put('/code', [SocialController::class, 'rotateCode'])->middleware('throttle:library-write');
     Route::get('/friends', [SocialController::class, 'friends']);

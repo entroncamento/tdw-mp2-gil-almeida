@@ -100,11 +100,12 @@ describe("MusicBrainz adapters", () => {
 describe("Search query and artwork", () => {
   it("limits the default catalogue to official albums", () => {
     expect(buildAlbumQuery("  ", "all")).toBe("primarytype:album AND status:official");
-    expect(buildAlbumQuery("  ")).toContain("AND NOT (secondarytype:live");
+    expect(buildAlbumQuery("  ")).toContain("NOT (secondarytype:live");
   });
   it("boosts artist matches and allows all album types", () => {
     expect(buildAlbumQuery("Radiohead")).toContain('artist:"Radiohead"^4');
-    expect(buildAlbumQuery("Radiohead", "all")).not.toContain("secondarytype:");
+    expect(buildAlbumQuery("Radiohead", "all")).not.toContain("secondarytype:live");
+    expect(buildAlbumQuery("Sweeney Todd", "main", true)).toContain("primarytype:album OR secondarytype:soundtrack");
   });
   it("escapes quotes and backslashes in a search term", () => {
     const query = buildAlbumQuery(' A"B\\C ');
@@ -170,7 +171,7 @@ describe("Laravel catalogue search (opt-in)", () => {
     expect(parsed.searchParams.get("limit")).toBe("10");
     expect(parsed.searchParams.get("offset")).toBe("10");
     expect(parsed.searchParams.get("query")).toContain('artist:"Artist A"^4');
-    expect(parsed.searchParams.get("query")).not.toContain("secondarytype:");
+    expect(parsed.searchParams.get("query")).not.toContain("secondarytype:live");
     expect(init?.signal).toBe(signal);
   });
 

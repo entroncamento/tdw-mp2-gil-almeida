@@ -57,6 +57,19 @@ class LocalCatalogueTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_explicit_musical_search_includes_soundtracks_outside_the_main_album_scope(): void
+    {
+        $soundtrack = Album::factory()->create([
+            'title' => 'Stage Musical', 'primary_type' => 'Other', 'secondary_types' => ['Soundtrack', 'Live'],
+        ]);
+        Album::factory()->create(['title' => 'Stage Musical', 'secondary_types' => ['Live']]);
+
+        $this->getJson(self::API.'?query=Stage%20Musical')->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $soundtrack->musicbrainz_id);
+        $this->getJson(self::API)->assertOk()->assertJsonPath('meta.total', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_local_pagination_and_order_are_deterministic(): void
     {
         $first = Album::factory()->create(['title' => 'Alpha']);

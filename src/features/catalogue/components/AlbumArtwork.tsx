@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getCoverArtUrl, type CoverArtSize } from "../services/coverArt";
+import { isMusicBrainzId } from "../../../utils/musicbrainzId";
 import { MissingArtwork } from "../../../components/content-states";
 import type { Album } from "../../../types/album";
 
@@ -7,32 +8,34 @@ type AlbumArtworkProps = {
   album: Album;
   size?: CoverArtSize;
   priority?: boolean;
+  editionId?: string;
 };
 
-function RemoteArtwork({ album, src, priority }: { album: Album; src: string; priority: boolean }) {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
+function RemoteArtwork({ album, src, fallback, priority }: { album: Album; src: string; fallback: string | null; priority: boolean }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const visible = failed.includes(src) ? fallback : src;
+  if (!visible || failed.includes(visible)) {
     return <MissingArtwork albumTitle={album.title} catalogue={album.catalogue} />;
   }
 
   return (
     <div className="artwork artwork-remote">
       <img
-        src={src}
+        src={visible}
         alt={`Cover of ${album.title} by ${album.artist}`}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
-        onError={() => setFailed(true)}
+        onError={() => setFailed(current => [...current, visible])}
       />
     </div>
   );
 }
 
-export function AlbumArtwork({ album, size = 250, priority = false }: AlbumArtworkProps) {
-  const src = getCoverArtUrl(album.id, size);
+export function AlbumArtwork({ album, size = 250, priority = false, editionId }: AlbumArtworkProps) {
+  const group = getCoverArtUrl(album.id, size);
+  const src = editionId && isMusicBrainzId(editionId) ? `https://coverartarchive.org/release/${editionId}/front-${size}` : group;
   if (src) {
-    return <RemoteArtwork key={src} album={album} src={src} priority={priority} />;
+    return <RemoteArtwork key={`${src}:${group}`} album={album} src={src} fallback={group === src ? null : group} priority={priority} />;
   }
 
   if (!album.artwork) {

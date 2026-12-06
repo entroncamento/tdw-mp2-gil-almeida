@@ -8,6 +8,7 @@ use App\Models\ListeningEvent;
 use App\Models\Recommendation;
 use App\Models\User;
 use App\Services\Library\IdempotentCreation;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,72 @@ class SocialController extends Controller
         return DB::table('friendships')->where(fn ($query) => $query->where('low_user_id', $id)->orWhere('high_user_id', $id));
     }
 
+    private function incomingFriends(int $id)
+    {
+        return $this->ownedFriends($id)->where('requested_by', '!=', $id)->whereNull('accepted_at');
+    }
+
+    public function unread(Request $request): JsonResponse
+    {
+        $id = $request->user()->id;
+
+        return $this->json([
+            'unread' => $this->incomingFriends($id)->whereNull('seen_at')->exists()
+                || Recommendation::where('recipient_id', $id)->whereNull('seen_at')->exists(),
+        ]);
+    }
+
+    public function seen(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'section' => 'required|in:friends,recommendations',
+            'ids' => 'required|array|list|max:25',
+            'ids.*' => 'required|integer|min:1|max:9007199254740991',
+        ]);
+        $id = $request->user()->id;
+        $query = $input['section'] === 'friends' ? $this->incomingFriends($id)
+            : DB::table('recommendations')->where('recipient_id', $id);
+        $query->whereIn('id', $input['ids'])->whereNull('seen_at')->update(['seen_at' => now()]);
+
+        return $this->unread($request);
+    }
+
+    private function usernameInput(Request $request): string
+    {
+        $input = $request->validate(['username' => ['required', 'string', 'regex:/^@?[a-zA-Z0-9_]{3,30}$/D']]);
+
+        return strtolower(ltrim($input['username'], '@'));
+    }
+
+    public function username(Request $request): JsonResponse
+    {
+        return $this->json(['username' => $request->user()->username]);
+    }
+
+    public function claimUsername(Request $request): JsonResponse
+    {
+        $username = $this->usernameInput($request);
+        $user = $request->user();
+        try {
+            DB::transaction(fn () => User::whereKey($user->id)->whereNull('username')->update(['username' => $username]));
+        } catch (UniqueConstraintViolationException) {
+            return $this->failure('Username is unavailable.', 409);
+        }
+
+        return $user->refresh()->username === $username
+            ? $this->username($request)
+            : $this->failure('Your username is already set.', 409);
+    }
+
+    public function lookup(Request $request): JsonResponse
+    {
+        $user = User::where('username', $this->usernameInput($request))
+            ->whereKeyNot($request->user()->id)->first(['username', 'name', 'avatar_preset']);
+
+        return $user ? $this->json($user->only(['username', 'name', 'avatar_preset']))
+            : $this->failure('Username unavailable.', 404);
+    }
+
     public function code(Request $request): JsonResponse
     {
         return $this->json(['code' => $request->user()->friend_code]);
@@ -52,7 +119,8 @@ class SocialController extends Controller
         $offset = (int) ($input['offset'] ?? 0);
         $rows = $this->ownedFriends($id)->join('users as low', 'low.id', '=', 'friendships.low_user_id')
             ->join('users as high', 'high.id', '=', 'friendships.high_user_id')
-            ->select('friendships.*', 'low.name as low_name', 'high.name as high_name')
+            ->select('friendships.*', 'low.name as low_name', 'high.name as high_name',
+                'low.avatar_preset as low_avatar', 'high.avatar_preset as high_avatar')
             ->orderByDesc('friendships.id')->offset($offset)->limit(26)->get();
 
         $friendIds = $rows->whereNotNull('accepted_at')->map(fn ($row) => $row->low_user_id == $id ? $row->high_user_id : $row->low_user_id);
@@ -62,6 +130,8 @@ class SocialController extends Controller
         return $this->json(['items' => $rows->take(25)->map(fn ($row) => [
             'id' => $row->id,
             'name' => $row->low_user_id == $id ? $row->high_name : $row->low_name,
+            'avatar_preset' => $row->low_user_id == $id ? $row->high_avatar : $row->low_avatar,
+            'seen' => $row->seen_at !== null,
             'status' => $row->accepted_at !== null ? 'accepted' : ($row->requested_by == $id ? 'outgoing' : 'incoming'),
             ...($row->accepted_at !== null && $publicProfiles->has($other = ($row->low_user_id == $id ? $row->high_user_id : $row->low_user_id))
                 ? ['public_profile_id' => $other] : []),
@@ -70,11 +140,15 @@ class SocialController extends Controller
 
     public function invite(Request $request): JsonResponse
     {
-        $input = $request->validate(['code' => ['required', 'uuid']]);
         $id = $request->user()->id;
-        $other = User::where('friend_code', strtolower($input['code']))->first();
+        if ($request->has('username')) {
+            $other = User::where('username', $this->usernameInput($request))->first();
+        } else {
+            $input = $request->validate(['code' => ['required', 'uuid']]);
+            $other = User::where('friend_code', strtolower($input['code']))->first();
+        }
         if (! $other || $other->id === $id) {
-            return $this->failure('Invite code unavailable.', 404);
+            return $this->failure('Friend account unavailable.', 404);
         }
         $low = min($id, $other->id);
         $high = max($id, $other->id);
@@ -113,11 +187,15 @@ class SocialController extends Controller
         $input = $request->validate(['direction' => ['required', 'in:incoming,outgoing'], 'offset' => ['sometimes', 'integer', 'min:0', 'max:10000']]);
         $offset = (int) ($input['offset'] ?? 0);
         $rows = Recommendation::where($input['direction'] === 'incoming' ? 'recipient_id' : 'sender_id', $request->user()->id)
-            ->with(['sender:id,name', 'recipient:id,name', 'album.artists', 'album.genres'])->orderByDesc('id')->offset($offset)->limit(26)->get();
+            ->with(['sender:id,name,avatar_preset', 'recipient:id,name,avatar_preset', 'album.artists', 'album.genres', 'album.releases' => fn ($query) => $query->orderBy('id')->limit(1)])->orderByDesc('id')->offset($offset)->limit(26)->get();
 
         return $this->json(['items' => $rows->take(25)->map(fn (Recommendation $row) => [
             'id' => $row->id,
             'sender' => $row->sender->name,
+            'sender_avatar' => $row->sender->avatar_preset,
+            'recipient_avatar' => $row->recipient->avatar_preset,
+            'edition_mbid' => $row->album->releases->first()?->musicbrainz_id,
+            'seen' => $row->seen_at !== null,
             'recipient' => $row->recipient->name,
             'message' => $row->message,
             'status' => $row->status,

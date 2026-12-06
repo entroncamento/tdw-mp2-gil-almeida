@@ -1,70 +1,158 @@
-name: CI
+name: SPINE CI
+
 on:
   push:
-    branches: [main]
+    branches: [main, delivery/render-spine]
   pull_request:
+    branches: [main, delivery/render-spine]
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: spine-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  frontend:
+    name: Frontend and Node server
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
         with:
-          version: 10.34.3
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:server
 
-  laravel:
+  backend:
+    name: Laravel and PostgreSQL 18
     runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_DATABASE: rotation_test
+      DB_USERNAME: rotation
+      DB_PASSWORD: ci-only
+      COMPOSER_PROCESS_TIMEOUT: '900'
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_DB: rotation_test
+          POSTGRES_USER: rotation
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rotation -d rotation_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
-      - uses: actions/checkout@v4
-      - name: Build the project PHP and Composer image
-        run: docker build --file docker/php/Dockerfile --tag spine-ci-php .
-      - name: Install Laravel dependencies
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, intl, zip, pcntl, posix
+          tools: composer:v2
+          coverage: none
+      - name: Map the database hostname used by phpunit.xml
+        run: printf '127.0.0.1 db\n' | sudo tee -a /etc/hosts >/dev/null
+      - run: composer install --no-interaction --prefer-dist
+      - name: Test Laravel
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" \
-            --env COMPOSER_HOME=/tmp/composer \
-            --mount "type=bind,source=$PWD/backend,target=/app" \
-            spine-ci-php composer install --no-interaction --prefer-dist
-      - name: Run Laravel tests on isolated PostgreSQL 18
+          APP_KEY=$(php artisan key:generate --show) composer test -- --log-junit "${{ runner.temp }}/laravel-junit.xml"
+      - name: Upload Laravel test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: laravel-test-results
+          path: ${{ runner.temp }}/laravel-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  render-smoke:
+    name: Render image and startup checks
+    needs: [frontend, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the Render Dockerfile
+        run: docker build --file docker/render/Dockerfile --tag spine-render:ci .
+      - name: Start PostgreSQL and the Render image
+        shell: bash
         run: |
-          touch backend/.env.testing
-          docker network create --internal spine-ci-tests
-          docker run --detach --rm --name spine-ci-db \
-            --network spine-ci-tests --network-alias db \
-            --tmpfs /var/lib/postgresql \
-            --env POSTGRES_DB=rotation_test \
-            --env POSTGRES_USER=rotation_test \
-            --env POSTGRES_PASSWORD=ci-only \
-            postgres:18
+          set -euo pipefail
+
+          docker network create spine-ci
+          docker run -d --name spine-ci-db --network spine-ci \
+            -e POSTGRES_DB=spine_ci -e POSTGRES_USER=spine -e POSTGRES_PASSWORD=ci-only postgres:18
           for attempt in {1..30}; do
-            if docker exec spine-ci-db pg_isready -h 127.0.0.1 -U rotation_test -d rotation_test; then
-              break
-            fi
-            if [ "$attempt" -eq 30 ]; then
-              docker logs spine-ci-db
-              exit 1
-            fi
-            sleep 1
+            if docker exec spine-ci-db pg_isready -h 127.0.0.1 -U spine -d spine_ci; then break; fi
+            sleep 2
           done
-          # Only the disposable database is reachable during the suite.
-          docker run --rm --network spine-ci-tests --user "$(id -u):$(id -g)" \
-            --env COMPOSER_HOME=/tmp/composer \
-            --env APP_ENV=testing \
-            --env APP_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA \
-            --env DB_USERNAME=rotation_test --env DB_PASSWORD=ci-only \
-            --env MUSICBRAINZ_CONTACT=ci@example.invalid \
-            --env GROQ_API_KEY= --env LASTFM_API_KEY= \
-            --mount "type=bind,source=$PWD/backend,target=/app" \
-            spine-ci-php composer test
-      - name: Stop the disposable test database
+          docker exec spine-ci-db pg_isready -h 127.0.0.1 -U spine -d spine_ci
+
+          docker run -d --name spine-ci-web --network spine-ci -p 127.0.0.1:10000:10000 \
+            -e APP_ENV=production -e APP_DEBUG=false -e APP_URL=https://spine-ci.example.com \
+            -e "SPINE_APP_KEY=$(openssl rand -base64 32)" -e SPINE_EMBEDDED_WORKER=true \
+            -e DB_CONNECTION=pgsql -e DB_URL=postgresql://spine:ci-only@spine-ci-db:5432/spine_ci \
+            -e DB_SSLMODE=disable -e CACHE_STORE=database -e QUEUE_CONNECTION=database \
+            -e SESSION_DRIVER=database -e SESSION_SECURE_COOKIE=true \
+            -e MUSICBRAINZ_CONTACT=https://github.com/${{ github.repository }} spine-render:ci
+
+          curl --silent --show-error --fail --retry 30 --retry-connrefused --retry-delay 2 \
+            --max-time 10 http://127.0.0.1:10000/up
+          curl --silent --show-error --fail http://127.0.0.1:10000/login > /dev/null
+          status=$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
+            -H 'Accept: application/json' http://127.0.0.1:10000/api/v1/auth/me)
+          test "$status" = 401
+          for attempt in {1..15}; do
+            docker logs spine-ci-web > "$RUNNER_TEMP/render-check.log" 2>&1
+            if grep -q 'worker entered RUNNING state' "$RUNNER_TEMP/render-check.log"; then break; fi
+            sleep 2
+          done
+          grep -q 'worker entered RUNNING state' "$RUNNER_TEMP/render-check.log"
+          if grep -q 'exited: worker' "$RUNNER_TEMP/render-check.log"; then
+            echo "::error::The embedded worker exited during startup."
+            exit 1
+          fi
+          migrations=$(docker exec spine-ci-db psql -U spine -d spine_ci -v ON_ERROR_STOP=1 -At \
+            -c 'SELECT count(*) FROM migrations;')
+          test "$migrations" -gt 0
+
+      - name: Collect startup logs and clean up
         if: always()
         run: |
-          docker stop spine-ci-db || true
-          docker network rm spine-ci-tests || true
+          docker logs spine-ci-web > "$RUNNER_TEMP/spine-render.log" 2>&1 || true
+          docker logs spine-ci-db > "$RUNNER_TEMP/spine-postgres.log" 2>&1 || true
+          docker rm --force spine-ci-web spine-ci-db >/dev/null 2>&1 || true
+          docker network rm spine-ci >/dev/null 2>&1 || true
+      - name: Upload startup logs when checks fail
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-startup-logs
+          path: |
+            ${{ runner.temp }}/spine-render.log
+            ${{ runner.temp }}/spine-postgres.log
+          retention-days: 7

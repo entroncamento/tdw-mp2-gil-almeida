@@ -116,7 +116,13 @@ function FriendsForUser({ userId }: { userId: number }) {
     <section className="social-panel"><h2>Your connections</h2>
       {people.isPending ? <p role="status">Loading…</p> : people.isError ? errorBlock(people.error, () => void people.refetch()) : <>
       {!people.data.items.length && <p className="auth-note">No connections on this page.</p>}
-      <ul className="social-list">{people.data.items.map(friend => <li key={friend.id}><div><ProfileAvatar className="social-avatar" name={friend.name} preset={friend.avatar} /><strong>{friend.publicProfileId ? <Link to={`/profiles/${friend.publicProfileId}`}>{friend.name}</Link> : friend.name}</strong><p className="auth-note">{friend.status === "incoming" ? "Request received" : friend.status === "outgoing" ? "Request sent" : "Connected"}</p></div><div className="auth-actions">{friend.status === "incoming" && <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => acceptFriend(userId, friend.id), "Friend request accepted.")}>Accept</button>}<button className="auth-secondary" disabled={action.disabled} onClick={() => { setRemoving({ id: friend.id, name: friend.name }); }}>{friend.status === "incoming" ? "Decline" : friend.status === "outgoing" ? "Cancel request" : "Remove friend"}</button></div></li>)}</ul>
+      <ul className="social-list">{people.data.items.map(friend => {
+        const profilePath = friend.status === "accepted" && friend.username
+          ? `/user/${encodeURIComponent(friend.username)}`
+          : friend.publicProfileId ? `/profiles/${friend.publicProfileId}` : null;
+        const identity = <><ProfileAvatar className="social-avatar" name={friend.name} preset={friend.avatar} /><strong>{friend.name}</strong></>;
+        return <li key={friend.id}><div>{profilePath ? <Link className="friend-profile-link" to={profilePath}>{identity}</Link> : identity}<p className="auth-note">{friend.status === "incoming" ? "Request received" : friend.status === "outgoing" ? "Request sent" : "Connected"}</p></div><div className="auth-actions">{friend.status === "incoming" && <button className="auth-secondary" disabled={action.disabled} onClick={() => void action.run(() => acceptFriend(userId, friend.id), "Friend request accepted.")}>Accept</button>}<button className="auth-secondary" disabled={action.disabled} onClick={() => { setRemoving({ id: friend.id, name: friend.name }); }}>{friend.status === "incoming" ? "Decline" : friend.status === "outgoing" ? "Cancel request" : "Remove friend"}</button></div></li>;
+      })}</ul>
       <Pager offset={friendOffset} next={people.data.nextOffset} change={setFriendOffset}/></>}
     </section>
     <details className="social-panel invite-panel"><summary>Add friend <span aria-hidden="true">+</span></summary>

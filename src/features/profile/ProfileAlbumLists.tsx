@@ -82,7 +82,7 @@ export function ProfileAlbumLists({ user }: { user: number }) {
     },
     onSuccess: next => {
       client.setQueryData(key, next);
-      void client.invalidateQueries({ queryKey: ["public-profile-album-lists", String(user)] });
+      void client.invalidateQueries({ queryKey: ["public-profile-album-lists"] });
       void client.invalidateQueries({ queryKey: ["library", user, "profile-visibility"] });
       setRemoveId(undefined);
       change(null);

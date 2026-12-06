@@ -17,7 +17,7 @@ export function PublicProfileSettings({ user }: { user: number }) {
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: key }),
-        client.invalidateQueries({ queryKey: ["public-profile-album-lists", String(user)] }),
+        client.invalidateQueries({ queryKey: ["public-profile-album-lists"] }),
         client.invalidateQueries({ queryKey: ["social-comments", "profiles", String(user)] }),
       ]);
     },

@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('v1/profiles/{user}/album-lists', [\App\Http\Controllers\ProfileAlbumListsController::class, 'publicProfile'])
     ->where('user', '[1-9][0-9]{0,17}')->middleware('throttle:60,1');
 
+Route::get('v1/users/{username}/profile', [\App\Http\Controllers\ProfileAlbumListsController::class, 'publicProfileByUsername'])
+    ->where('username', '[A-Za-z0-9_]{3,30}')->middleware('throttle:60,1');
+
 Route::prefix('v1/catalogue')->group(function () {
     Route::get('/search', [CatalogueController::class, 'search']);
     Route::get('/local-search', LocalCatalogueController::class);

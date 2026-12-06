@@ -36,6 +36,7 @@ export default function App() {
             <Route path="profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           </>}
           <Route path="profiles/:userId" element={<PublicAlbumListsProfile />} />
+          <Route path="user/:username" element={<PublicAlbumListsProfile />} />
           <Route path="about" element={<AboutPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

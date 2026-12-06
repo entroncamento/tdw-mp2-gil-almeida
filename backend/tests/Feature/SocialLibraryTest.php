@@ -75,6 +75,33 @@ class SocialLibraryTest extends TestCase
         $this->getJson(self::API.'/recommendations?direction=incoming')->assertJsonPath('data.items.0.status', 'pending');
     }
 
+    public function test_accepted_friend_links_use_canonical_usernames_and_respect_profile_visibility(): void
+    {
+        $owner = User::factory()->create(['username' => 'Entroncamento', 'public_profile' => true]);
+        $friend = User::factory()->create(['username' => 'listener']);
+        $byName = '/api/v1/users/entroncamento/profile';
+        $byId = '/api/v1/profiles/'.$owner->id.'/album-lists';
+
+        $profile = $this->getJson($byName)->assertOk()
+            ->assertJsonPath('data.username', 'Entroncamento')->assertJsonPath('data.id', $owner->id)
+            ->assertJsonCount(0, 'data.lists')->json();
+        $this->getJson($byId)->assertOk()->assertExactJson($profile);
+
+        $this->asAccount($friend)->postJson(self::API.'/friends', ['username' => 'entroncamento'])->assertOk();
+        $request = $this->getJson(self::API.'/friends')->assertJsonMissingPath('data.items.0.username')->json('data.items.0.id');
+        $this->asAccount($owner)->putJson(self::API.'/friends/'.$request.'/accept')->assertOk();
+        $this->postJson('/api/v1/library/profile-album-lists', [
+            'name' => 'Private records', 'albums' => [], 'is_public' => false,
+        ])->assertOk();
+        DB::table('liner_notes_profiles')->insert(['user_id' => $owner->id, 'tagline' => 'Hidden bio']);
+        $this->putJson('/api/v1/library/profile-visibility', ['visible' => false, 'show_bio' => true])->assertOk();
+
+        $this->asAccount($friend)->getJson(self::API.'/friends')->assertOk()
+            ->assertJsonPath('data.items.0.username', 'Entroncamento')->assertJsonPath('data.items.0.status', 'accepted');
+        $this->getJson($byName)->assertNotFound()->assertExactJson(['data' => null]);
+        $this->getJson($byId)->assertNotFound()->assertExactJson(['data' => null]);
+    }
+
     public function test_public_profiles_expose_only_opted_in_data_and_scope_comment_permissions(): void
     {
         [$owner, $author] = User::factory()->count(2)->create()->all();

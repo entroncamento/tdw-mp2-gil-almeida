@@ -7,6 +7,7 @@ use App\Http\Resources\AlbumResource;
 use App\Models\Album;
 use App\Services\Library\PublicProfile;
 use App\Services\Catalogue\CatalogueService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,19 +24,29 @@ final class ProfileAlbumListsController extends Controller
 
     public function publicProfile(int $user): JsonResponse
     {
-        $profile = PublicProfile::query()->where('id', $user)
-            ->first(['name', 'avatar_preset', 'username', 'public_profile_bio']);
+        return $this->publicResponse(PublicProfile::query()->where('id', $user));
+    }
+
+    public function publicProfileByUsername(string $username): JsonResponse
+    {
+        return $this->publicResponse(PublicProfile::query()->whereRaw('lower(username) = ?', [strtolower($username)]));
+    }
+
+    private function publicResponse(Builder $profiles): JsonResponse
+    {
+        $profile = $profiles->first(['id', 'name', 'avatar_preset', 'username', 'public_profile_bio']);
         if (! $profile) {
             return $this->json(null, 404);
         }
 
         return $this->json([
+            'id' => $profile->id,
             'name' => $profile->name,
             'avatar_preset' => $profile->avatar_preset,
             'username' => $profile->username,
             'bio' => $profile->public_profile_bio
-                ? DB::table('liner_notes_profiles')->where('user_id', $user)->value('tagline') : null,
-            'lists' => $this->lists($user, true),
+                ? DB::table('liner_notes_profiles')->where('user_id', $profile->id)->value('tagline') : null,
+            'lists' => $this->lists($profile->id, true),
         ]);
     }
 

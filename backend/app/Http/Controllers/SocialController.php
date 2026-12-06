@@ -100,7 +100,8 @@ class SocialController extends Controller
         $rows = $this->ownedFriends($id)->join('users as low', 'low.id', '=', 'friendships.low_user_id')
             ->join('users as high', 'high.id', '=', 'friendships.high_user_id')
             ->select('friendships.*', 'low.name as low_name', 'high.name as high_name',
-                'low.avatar_preset as low_avatar', 'high.avatar_preset as high_avatar')
+                'low.avatar_preset as low_avatar', 'high.avatar_preset as high_avatar',
+                'low.username as low_username', 'high.username as high_username')
             ->orderByDesc('friendships.id')->offset($offset)->limit(26)->get();
 
         $friendIds = $rows->whereNotNull('accepted_at')->map(fn ($row) => $row->low_user_id == $id ? $row->high_user_id : $row->low_user_id);
@@ -111,6 +112,8 @@ class SocialController extends Controller
             'name' => $row->low_user_id == $id ? $row->high_name : $row->low_name,
             'avatar_preset' => $row->low_user_id == $id ? $row->high_avatar : $row->low_avatar,
             'seen' => $row->seen_at !== null,
+            ...($row->accepted_at !== null
+                ? ['username' => $row->low_user_id == $id ? $row->high_username : $row->low_username] : []),
             'status' => $row->accepted_at !== null ? 'accepted' : ($row->requested_by == $id ? 'outgoing' : 'incoming'),
             ...($row->accepted_at !== null && $publicProfiles->has($other = ($row->low_user_id == $id ? $row->high_user_id : $row->low_user_id))
                 ? ['public_profile_id' => $other] : []),

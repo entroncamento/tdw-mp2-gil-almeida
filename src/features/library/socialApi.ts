@@ -3,7 +3,7 @@ import { avatarPreset, type AvatarPreset } from "../profile/avatarPresets";
 import { json } from "./libraryApi";
 import type { Album } from "../../types/album";
 
-export type Friendship = { id: number; publicProfileId?: number; avatar?: AvatarPreset | null; seen: boolean; name: string; status: "incoming" | "outgoing" | "accepted" };
+export type Friendship = { id: number; publicProfileId?: number; username?: string; avatar?: AvatarPreset | null; seen: boolean; name: string; status: "incoming" | "outgoing" | "accepted" };
 export type Recommendation = { id: number; sender: string; recipient: string; senderAvatar?: AvatarPreset | null; recipientAvatar?: AvatarPreset | null; editionId?: string; seen: boolean; message: string | null; status: "pending" | "saved" | "dismissed" | "listened"; album: Album };
 export type SocialPage<T> = { items: T[]; nextOffset: number | null };
 const root = "/api/v1/social";
@@ -28,7 +28,7 @@ export async function friends(user: number, offset: number, signal?: AbortSignal
   return page(await privateRead(user, `${root}/friends?offset=${offset}`, signal), offset, value => {
     const row = object(value); const status = row.status;
     if (status !== "incoming" && status !== "outgoing" && status !== "accepted") throw malformed();
-    return { id: numericId(row.id), name: text(row.name), status, avatar: avatarPreset(row.avatar_preset), seen: row.seen === true, ...(row.public_profile_id == null ? {} : { publicProfileId: numericId(row.public_profile_id) }) };
+    return { id: numericId(row.id), name: text(row.name), status, avatar: avatarPreset(row.avatar_preset), seen: row.seen === true, ...(typeof row.username === 'string' ? { username: row.username } : {}), ...(row.public_profile_id == null ? {} : { publicProfileId: numericId(row.public_profile_id) }) };
   });
 }
 export async function recommendations(user: number, direction: "incoming" | "outgoing", offset: number, signal?: AbortSignal): Promise<SocialPage<Recommendation>> {

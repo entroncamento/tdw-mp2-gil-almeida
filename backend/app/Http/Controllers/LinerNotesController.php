@@ -38,6 +38,7 @@ class LinerNotesController extends Controller
         return response()->json(['data' => [
             'name' => $user->name,
             'avatar_preset' => $user->avatar_preset,
+            'username' => $user->username,
             'tagline' => $profile->first()?->tagline,
             'picks' => $picks->filter(fn ($pick) => $albums->has($pick->album_id))->map(fn ($pick) => [
                 'role' => $pick->role, 'album' => new AlbumResource($albums[$pick->album_id]), 'note' => $pick->note,

@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthProvider";
 import { RecommendedListen, usePrivateAction } from "./LibraryActions";
 import { ProfileAvatar } from "../profile/ProfileAvatar";
-import { ownUsername, claimUsername, lookupFriend, addFriendByUsername, markSocialSeen, getFriendCode, friends, recommendations, rotateFriendCode, inviteFriend, acceptFriend, removeFriend, sendRecommendation, respondRecommendation, suggestions } from "./socialApi";
+import { lookupFriend, addFriendByUsername, markSocialSeen, getFriendCode, friends, recommendations, rotateFriendCode, inviteFriend, acceptFriend, removeFriend, sendRecommendation, respondRecommendation, suggestions } from "./socialApi";
 import { isMusicBrainzId } from "../../utils/musicbrainzId";
 import { isSessionError } from "./libraryApi";
 import { AlbumArtwork } from "../catalogue/components/AlbumArtwork";
@@ -41,7 +41,6 @@ function FriendsForUser({ userId }: { userId: number }) {
   const people = useQuery({ queryKey: ["library", userId, "social", "friends", friendOffset], queryFn: ({ signal }) => friends(userId, friendOffset, signal), enabled: !auth.busy, retry: false, gcTime: 0 });
   const recs = useQuery({ queryKey: ["library", userId, "social", "recommendations", direction, recOffset], queryFn: ({ signal }) => recommendations(userId, direction, recOffset, signal), enabled: !auth.busy, retry: false, gcTime: 0 });
   const suggested = useQuery({ queryKey: ["library", userId, "social", "suggestions"], queryFn: ({ signal }) => suggestions(userId, signal), enabled: !auth.busy, retry: false, gcTime: 0 });
-  const handle = useQuery({ queryKey: ["library", userId, "social", "username"], queryFn: ({ signal }) => ownUsername(userId, signal), enabled: !auth.busy });
   const result = useQuery({ queryKey: ["library", userId, "social", "lookup", lookup], queryFn: ({ signal }) => lookupFriend(userId, lookup!, signal), enabled: !auth.busy && !!lookup, retry: false });
 
   useEffect(() => {
@@ -121,12 +120,6 @@ function FriendsForUser({ userId }: { userId: number }) {
       <Pager offset={friendOffset} next={people.data.nextOffset} change={setFriendOffset}/></>}
     </section>
     <details className="social-panel invite-panel"><summary>Add friend <span aria-hidden="true">+</span></summary>
-      {handle.isError && errorBlock(handle.error, () => void handle.refetch())}
-      {handle.isSuccess && (handle.data ? <p>Your username: <strong>@{handle.data}</strong></p> : <form className="archive-controls" onSubmit={event => {
-        event.preventDefault();
-        const value = String(new FormData(event.currentTarget).get("username")).trim();
-        void action.run(() => claimUsername(userId, value), "Username set.");
-      }}><label>Choose your permanent username<input name="username" required pattern="@?[A-Za-z0-9_]{3,30}" maxLength={31} /></label><button className="auth-secondary" disabled={action.disabled}>Set username</button></form>)}
       <form className="archive-controls" onSubmit={event => {
         event.preventDefault();
         const value = String(new FormData(event.currentTarget).get("username")).trim();

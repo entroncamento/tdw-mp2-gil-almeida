@@ -15,8 +15,8 @@ import { json, libraryAlbum, privateRead, privateWrite } from "../library/librar
 import "./profile.css";
 
 const slots = ["on_repeat", "changed_my_taste", "hidden_gem", "fourth_favourite"];
-type Profile = { name: string; avatar: AvatarPreset | null; tagline: string | null; featured: Album[]; rotation: Album[] };
-type ProfileResponse = { data: { name: string; avatar_preset?: unknown; tagline: string | null; picks: { role: string; album: unknown }[]; rotation: unknown[] } };
+type Profile = { name: string; username: string | null; avatar: AvatarPreset | null; tagline: string | null; featured: Album[]; rotation: Album[] };
+type ProfileResponse = { data: { name: string; username?: string | null; avatar_preset?: unknown; tagline: string | null; picks: { role: string; album: unknown }[]; rotation: unknown[] } };
 const endpoint = "/api/v1/library/liner-notes";
 const profileKey = (user: number) => ["library", user, "liner-notes"] as const;
 
@@ -24,6 +24,7 @@ function decodeProfile(response: unknown): Profile {
   const { data } = response as ProfileResponse;
   return {
     name: data.name,
+    username: data.username ?? null,
     avatar: avatarPreset(data.avatar_preset),
     tagline: data.tagline,
     featured: slots.flatMap(role => {
@@ -191,6 +192,7 @@ function ProfileForUser({ user }: { user: number }) {
       <div className="music-profile-lead">
         <header className="music-profile-identity">
           <ProfileAvatar className="profile-monogram" name={current.name} preset={current.avatar} /><div><h1>{current.name}</h1>
+          {current.username && <p className="eyebrow">@{current.username}</p>}
           {current.tagline && <p className="music-profile-bio">{current.tagline}</p>}
           <button ref={editButton} className="auth-secondary" type="button" disabled={editing} onClick={event => edit(event.currentTarget)}>Edit profile</button>
           <nav className="music-profile-links" aria-label="Profile shortcuts">

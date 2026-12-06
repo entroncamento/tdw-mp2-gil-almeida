@@ -54,12 +54,10 @@ class SocialLibraryTest extends TestCase
     {
         [$sender, $recipient] = User::factory()->count(2)->create(['name' => 'Same display name'])->all();
         $this->getJson(self::API.'/lookup?username=listener')->assertUnauthorized();
-        $this->asAccount($recipient)->putJson(self::API.'/username', ['username' => '@Listener'])->assertOk()
-            ->assertJsonPath('data.username', 'listener');
-        $this->putJson(self::API.'/username', ['username' => 'another'])->assertConflict();
-        $this->asAccount($sender)->putJson(self::API.'/username', ['username' => 'LISTENER'])->assertConflict();
+        DB::table('users')->where('id', $recipient->id)->update(['username' => 'Listener']);
+        $this->asAccount($sender);
         $this->getJson(self::API.'/lookup?username=Listener')->assertOk()
-            ->assertExactJson(['data' => ['username' => 'listener', 'name' => 'Same display name', 'avatar_preset' => null]]);
+            ->assertExactJson(['data' => ['username' => 'Listener', 'name' => 'Same display name', 'avatar_preset' => null]]);
         $this->getJson(self::API.'/lookup?username=listen')->assertNotFound();
         $this->postJson(self::API.'/friends', ['username' => 'listener'])->assertOk();
         $friend = DB::table('friendships')->first()->id;

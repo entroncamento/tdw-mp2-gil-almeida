@@ -44,12 +44,52 @@ class AuthLifecycleTest extends TestCase
             'name' => 'Rotation User',
             'email' => 'listener@example.com',
         ]]);
+        $this->assertSame('rotation_user', $user->username);
+        $this->getJson('/api/v1/library/liner-notes')->assertOk()->assertJsonPath('data.username', 'rotation_user');
         $this->assertNotSame(self::PASSWORD, $user->password);
         $this->assertTrue(Hash::check(self::PASSWORD, $user->password));
         $this->assertNull($user->email_verified_at);
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertNotSame($oldId, session()->getId());
         $this->assertNotSame('before-registration', session()->token());
+    }
+
+    public function test_registration_resolves_case_insensitive_username_collisions_and_can_send_a_request(): void
+    {
+        $recipient = User::factory()->create(['name' => 'Rotation User', 'username' => 'ROTATION_USER']);
+        User::factory()->create(['username' => 'rotation_user_2']);
+
+        $response = $this->postJson('/api/v1/auth/register', [
+            ...$this->registration(),
+            'name' => 'Rotátion---User',
+        ])->assertCreated();
+        $sender = User::findOrFail($response->json('data.id'));
+
+        $this->assertSame('rotation_user_3', $sender->username);
+        $this->assertSame('ROTATION_USER', $recipient->fresh()->username);
+        $this->getJson('/api/v1/social/lookup?username=%40rotation_user')
+            ->assertOk()->assertJsonPath('data.username', 'ROTATION_USER')->assertJsonMissingPath('data.email');
+        $this->postJson('/api/v1/social/friends', ['username' => '@rotation_user'])->assertOk();
+        $this->assertDatabaseHas('friendships', ['requested_by' => $sender->id, 'low_user_id' => $recipient->id]);
+    }
+
+    public function test_username_migration_backfills_existing_accounts_without_reassigning_handles(): void
+    {
+        $legacy = User::factory()->create(['name' => 'entroncamento']);
+        $existing = User::factory()->create(['name' => 'Different name', 'username' => 'chosen_handle']);
+        $first = User::factory()->create(['name' => 'Live Mix', 'username' => 'Live_Mix']);
+        $second = User::factory()->create(['name' => 'Live-Mix']);
+        $fallback = User::factory()->create(['name' => '...']);
+
+        $migration = require database_path('migrations/2026_12_06_120000_backfill_automatic_usernames.php');
+        $migration->down();
+        $migration->up();
+
+        $this->assertSame('entroncamento', $legacy->fresh()->username);
+        $this->assertSame('chosen_handle', $existing->fresh()->username);
+        $this->assertSame('Live_Mix', $first->fresh()->username);
+        $this->assertSame('live_mix_2', $second->fresh()->username);
+        $this->assertSame('listener', $fallback->fresh()->username);
     }
 
     public function test_registration_rejects_invalid_input(): void

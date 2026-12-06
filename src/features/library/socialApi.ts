@@ -57,11 +57,6 @@ export async function unreadSocial(user: number, signal?: AbortSignal) {
 export async function markSocialSeen(user: number, section: "friends" | "recommendations", ids: number[]) {
   return object(object(await json(await privateWrite(user, `${root}/seen`, "POST", { section, ids }))).data).unread === true;
 }
-export async function ownUsername(user: number, signal?: AbortSignal) {
-  const value = object(object(await privateRead(user, `${root}/username`, signal)).data).username;
-  return value == null ? null : text(value);
-}
-export const claimUsername = (user: number, username: string) => privateWrite(user, `${root}/username`, "PUT", { username });
 export const addFriendByUsername = (user: number, username: string) => privateWrite(user, `${root}/friends`, "POST", { username });
 export async function lookupFriend(user: number, username: string, signal?: AbortSignal) {
   const value = object(object(await privateRead(user, `${root}/lookup?${new URLSearchParams({ username })}`, signal)).data);

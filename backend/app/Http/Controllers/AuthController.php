@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Library\Usernames;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -29,11 +31,20 @@ class AuthController extends Controller
         ]);
 
         try {
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'password' => Hash::make($validated['password']),
-            ]);
+            $password = Hash::make($validated['password']);
+            $user = DB::transaction(function () use ($validated, $password) {
+                Usernames::lock();
+
+                $user = new User([
+                    'name' => $validated['name'],
+                    'email' => $validated['email'],
+                    'password' => $password,
+                ]);
+                $user->username = Usernames::availableFor($user->name);
+                $user->save();
+
+                return $user;
+            });
         } catch (UniqueConstraintViolationException) {
             // The database also protects against simultaneous registrations.
             throw ValidationException::withMessages(['email' => ['The email has already been taken.']]);

@@ -9,7 +9,6 @@ use App\Models\Recommendation;
 use App\Models\User;
 use App\Services\Library\IdempotentCreation;
 use App\Services\Library\PublicProfile;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -71,29 +70,9 @@ class SocialController extends Controller
         return strtolower(ltrim($input['username'], '@'));
     }
 
-    public function username(Request $request): JsonResponse
-    {
-        return $this->json(['username' => $request->user()->username]);
-    }
-
-    public function claimUsername(Request $request): JsonResponse
-    {
-        $username = $this->usernameInput($request);
-        $user = $request->user();
-        try {
-            DB::transaction(fn () => User::whereKey($user->id)->whereNull('username')->update(['username' => $username]));
-        } catch (UniqueConstraintViolationException) {
-            return $this->failure('Username is unavailable.', 409);
-        }
-
-        return $user->refresh()->username === $username
-            ? $this->username($request)
-            : $this->failure('Your username is already set.', 409);
-    }
-
     public function lookup(Request $request): JsonResponse
     {
-        $user = User::where('username', $this->usernameInput($request))
+        $user = User::whereRaw('lower(username) = ?', [$this->usernameInput($request)])
             ->whereKeyNot($request->user()->id)->first(['username', 'name', 'avatar_preset']);
 
         return $user ? $this->json($user->only(['username', 'name', 'avatar_preset']))
@@ -142,7 +121,7 @@ class SocialController extends Controller
     {
         $id = $request->user()->id;
         if ($request->has('username')) {
-            $other = User::where('username', $this->usernameInput($request))->first();
+            $other = User::whereRaw('lower(username) = ?', [$this->usernameInput($request)])->first();
         } else {
             $input = $request->validate(['code' => ['required', 'uuid']]);
             $other = User::where('friend_code', strtolower($input['code']))->first();

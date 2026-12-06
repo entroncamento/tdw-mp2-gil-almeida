@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
-import { json, LibraryError, request } from "../library/libraryApi";
+import { json, libraryAlbum, LibraryError, request } from "../library/libraryApi";
 import { SocialComments } from "../library/SocialComments";
 import { AlbumListCovers, decodeAlbumLists } from "./ProfileAlbumLists";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -26,9 +26,17 @@ export function PublicAlbumListsProfile() {
     refetchOnWindowFocus: "always",
     queryFn: async ({ signal }) => {
       const result = await json(await request(endpoint, { signal })) as {
-        data: { id: number; name: string; avatar_preset: unknown; username?: string | null; bio?: string | null; lists: Parameters<typeof decodeAlbumLists>[0] };
+        data: { id: number; name: string; avatar_preset: unknown; username?: string | null; bio?: string | null; favourites: unknown[]; lists: Parameters<typeof decodeAlbumLists>[0] };
       };
-      return { id: result.data.id, name: result.data.name, username: result.data.username, bio: result.data.bio, avatar: avatarPreset(result.data.avatar_preset), lists: decodeAlbumLists(result.data.lists) };
+      return {
+        id: result.data.id,
+        name: result.data.name,
+        username: result.data.username,
+        bio: result.data.bio,
+        avatar: avatarPreset(result.data.avatar_preset),
+        favourites: result.data.favourites.map(libraryAlbum),
+        lists: decodeAlbumLists(result.data.lists),
+      };
     },
   });
   const missing = !valid || (profile.error instanceof LibraryError && profile.error.status === 404);
@@ -43,7 +51,11 @@ export function PublicAlbumListsProfile() {
           {profile.data.bio && <p className="intro-copy">{profile.data.bio}</p>}
           {edit}
         </header>
-        {profile.data.lists.length > 0 && <h2>Album lists</h2>}
+        {profile.data.favourites.length > 0 && <section className="music-profile-rotation" aria-labelledby="public-profile-favourites">
+          <h2 id="public-profile-favourites">All-time favourites</h2>
+          <AlbumListCovers albums={profile.data.favourites} />
+        </section>}
+        {profile.data.lists.length > 0 && <h2 className="public-profile-album-lists-heading">Album lists</h2>}
         {profile.data.lists.map(list => <section key={list.id} className="music-profile-rotation profile-album-list">
           <h3>{list.name}</h3>
           <AlbumListCovers albums={list.albums} />

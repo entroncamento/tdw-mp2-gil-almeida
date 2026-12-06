@@ -75,6 +75,7 @@ function ProfileEditor({ profile, user, mode, close }: { profile: Profile; user:
       client.setQueryData(profileKey(user), next);
       client.setQueryData<AuthUser | null>(sessionKey, current =>
         current?.id === user ? { ...current, avatar_preset: next.avatar } : current);
+      void client.invalidateQueries({ queryKey: ["public-profile-album-lists"] });
       close(true);
     },
   });

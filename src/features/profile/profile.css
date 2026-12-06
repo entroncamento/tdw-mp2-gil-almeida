@@ -139,7 +139,7 @@
 }
 .profile-favourite-empty:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
 .profile-favourite-empty:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.music-profile-rotation + .music-profile-rotation { margin-top: 32px; }
+.music-profile-rotation + .music-profile-rotation, .music-profile-rotation + .public-profile-album-lists-heading { margin-top: 32px; }
 
 .profile-favourite-heading {
   display: flex;

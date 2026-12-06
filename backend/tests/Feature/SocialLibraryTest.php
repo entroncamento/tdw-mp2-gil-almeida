@@ -132,6 +132,47 @@ class SocialLibraryTest extends TestCase
         $this->assertDatabaseHas('profile_album_lists', ['user_id' => $legacy->id, 'name' => 'Private list', 'is_public' => false]);
     }
 
+    public function test_public_profile_shows_ordered_favourites_independently_of_public_lists(): void
+    {
+        $owner = User::factory()->create(['username' => 'tomasbirra', 'public_profile' => true]);
+        $visitor = User::factory()->create();
+        $albums = Album::factory()->count(4)->create();
+        $featured = [$albums[2], $albums[0], $albums[3], $albums[1]];
+        $mbids = array_map(fn (Album $album) => $album->musicbrainz_id, $featured);
+        $url = '/api/v1/users/tomasbirra/profile';
+
+        $this->asAccount($owner)->putJson('/api/v1/library/liner-notes', [
+            'tagline' => 'Private bio',
+            'featured' => $mbids,
+        ])->assertOk();
+        $this->asAccount($visitor)->getJson($url)->assertOk()
+            ->assertJsonCount(0, 'data.lists')->assertJsonPath('data.bio', null)
+            ->assertJsonMissingPath('data.rotation')->assertJsonMissingPath('data.favourites.0.note')
+            ->assertJsonPath('data.favourites.*.mbid', $mbids);
+
+        $this->asAccount($owner);
+        foreach (['Public list' => true, 'Private list' => false] as $name => $isPublic) {
+            $this->postJson('/api/v1/library/profile-album-lists', [
+                'name' => $name, 'is_public' => $isPublic, 'albums' => [$mbids[0]],
+            ])->assertOk();
+        }
+        $this->asAccount($visitor)->getJson($url)->assertOk()
+            ->assertJsonPath('data.favourites.*.mbid', $mbids)
+            ->assertJsonCount(1, 'data.lists')->assertJsonPath('data.lists.0.name', 'Public list');
+
+        $this->asAccount($owner)->putJson('/api/v1/library/liner-notes', [
+            'tagline' => 'Private bio',
+            'featured' => [$mbids[1]],
+        ])->assertOk();
+        $this->asAccount($visitor)->getJson($url)->assertOk()
+            ->assertJsonPath('data.favourites.*.mbid', [$mbids[1]]);
+
+        $this->asAccount($owner)->putJson('/api/v1/library/profile-visibility', [
+            'visible' => false, 'show_bio' => false,
+        ])->assertOk();
+        $this->asAccount($visitor)->getJson($url)->assertNotFound()->assertExactJson(['data' => null]);
+    }
+
     public function test_public_profiles_expose_only_opted_in_data_and_scope_comment_permissions(): void
     {
         [$owner, $author] = User::factory()->count(2)->create()->all();

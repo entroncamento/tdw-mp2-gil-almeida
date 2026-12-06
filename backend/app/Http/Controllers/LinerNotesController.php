@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\HandlesCatalogueFailures;
 use App\Http\Resources\AlbumResource;
 use App\Models\Album;
 use App\Services\Catalogue\CatalogueService;
+use App\Services\Library\ProfileFavourites;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +18,6 @@ class LinerNotesController extends Controller
     use HandlesCatalogueFailures;
 
     private const AVATAR_PRESETS = ['vinyl', 'cassette', 'headphones', 'waveform', 'disc', 'equalizer'];
-
-    private const SLOTS = ['on_repeat', 'changed_my_taste', 'hidden_gem', 'fourth_favourite'];
 
     public function show(Request $request): JsonResponse
     {
@@ -76,7 +75,7 @@ class LinerNotesController extends Controller
             $id = $request->user()->id;
             $rows = [];
             $picks = $featured ? array_map(fn ($mbid, $index) => [
-                'role' => self::SLOTS[$index], 'mbid' => $mbid, 'note' => null,
+                'role' => ProfileFavourites::SLOTS[$index], 'mbid' => $mbid, 'note' => null,
             ], $input['featured'], array_keys($input['featured'])) : $input['picks'];
             foreach ($picks as $pick) {
                 $mbid = strtolower($pick['mbid']);

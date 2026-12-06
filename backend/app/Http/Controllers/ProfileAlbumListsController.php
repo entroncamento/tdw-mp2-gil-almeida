@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\HandlesCatalogueFailures;
 use App\Http\Resources\AlbumResource;
 use App\Models\Album;
+use App\Services\Library\ProfileFavourites;
 use App\Services\Library\PublicProfile;
 use App\Services\Catalogue\CatalogueService;
 use Illuminate\Database\Query\Builder;
@@ -46,6 +47,7 @@ final class ProfileAlbumListsController extends Controller
             'username' => $profile->username,
             'bio' => $profile->public_profile_bio
                 ? DB::table('liner_notes_profiles')->where('user_id', $profile->id)->value('tagline') : null,
+            'favourites' => AlbumResource::collection(ProfileFavourites::orderedAlbums($profile->id)),
             'lists' => $this->lists($profile->id, true),
         ]);
     }

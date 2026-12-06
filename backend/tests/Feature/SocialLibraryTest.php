@@ -77,6 +77,63 @@ class SocialLibraryTest extends TestCase
         $this->getJson(self::API.'/recommendations?direction=incoming')->assertJsonPath('data.items.0.status', 'pending');
     }
 
+    public function test_public_profiles_expose_only_opted_in_data_and_scope_comment_permissions(): void
+    {
+        [$owner, $author] = User::factory()->count(2)->create()->all();
+        $album = Album::factory()->create();
+        $profile = '/api/v1/profiles/'.$owner->id.'/album-lists';
+        $comments = '/api/v1/comments/profiles/'.$owner->id;
+        $albumComments = '/api/v1/comments/albums/'.$album->musicbrainz_id;
+        $settings = '/api/v1/library/profile-visibility';
+        $this->getJson($profile)->assertNotFound();
+        $this->getJson($comments)->assertNotFound();
+        $this->postJson($albumComments, ['body' => 'Guest'])->assertUnauthorized();
+        $this->asAccount($owner);
+        $this->postJson('/api/v1/library/profile-album-lists', ['name' => 'Private records', 'albums' => [], 'is_public' => false])->assertOk();
+        DB::table('liner_notes_profiles')->insert(['user_id' => $owner->id, 'tagline' => 'Optional bio']);
+        $this->putJson($settings, ['visible' => true, 'show_bio' => false])->assertOk();
+        $this->getJson($profile)->assertOk()->assertJsonCount(0, 'data.lists')->assertJsonPath('data.bio', null);
+        $this->putJson($settings, ['visible' => true, 'show_bio' => true])->assertOk();
+
+        $this->asAccount($author);
+        $this->getJson($profile)->assertOk()->assertJsonPath('data.bio', 'Optional bio')
+            ->assertJsonMissingPath('data.email')->assertJsonMissingPath('data.history')->assertJsonCount(0, 'data.lists');
+        $this->postJson($comments, ['body' => str_repeat('a', 1001)])->assertUnprocessable();
+        $profileId = $this->postJson($comments, ['body' => '<b>Plain text</b>'])->assertCreated()->json('data.id');
+        $albumId = $this->postJson($albumComments, ['body' => 'Great record'])->assertCreated()->json('data.id');
+
+        $this->asAccount($owner);
+        $this->getJson($comments)->assertOk()->assertJsonPath('data.items.0.body', '<b>Plain text</b>');
+        $this->deleteJson($albumComments.'/'.$albumId)->assertNotFound();
+        $this->deleteJson($comments.'/'.$albumId)->assertNotFound();
+        $this->deleteJson($comments.'/'.$profileId)->assertNoContent();
+        $this->putJson($settings, ['visible' => false, 'show_bio' => false])->assertOk();
+        $this->getJson($profile)->assertNotFound();
+        $this->getJson($comments)->assertNotFound();
+
+        $this->asAccount($author)->deleteJson($albumComments.'/'.$albumId)->assertNoContent();
+    }
+
+    public function test_comment_cursor_and_rate_limit(): void
+    {
+        $user = User::factory()->create();
+        $album = Album::factory()->create();
+        $endpoint = '/api/v1/comments/albums/'.$album->musicbrainz_id;
+        for ($i = 1; $i <= 21; $i++) {
+            DB::table('social_comments')->insert([
+                'album_id' => $album->id, 'author_id' => $user->id, 'body' => 'Comment '.$i, 'created_at' => now(),
+            ]);
+        }
+        $cursor = $this->getJson($endpoint)->assertOk()->assertJsonCount(20, 'data.items')->json('data.next_before');
+        $this->getJson($endpoint.'?before='.$cursor)->assertOk()->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.body', 'Comment 1')->assertJsonPath('data.next_before', null);
+        $this->asAccount($user);
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson($endpoint, ['body' => 'Another comment'])->assertCreated();
+        }
+        $this->postJson($endpoint, ['body' => 'Rate limited'])->assertTooManyRequests();
+    }
+
     public function test_private_routes_and_account_precondition(): void
     {
         $this->getJson(self::API.'/code')->assertUnauthorized();

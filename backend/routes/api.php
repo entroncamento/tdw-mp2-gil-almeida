@@ -34,7 +34,18 @@ Route::prefix('v1/auth')->middleware('web')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 });
 
+Route::get('v1/comments/{kind}/{target}', [\App\Http\Controllers\SocialCommentsController::class, 'index'])
+    ->whereIn('kind', ['profiles', 'albums'])->middleware('throttle:60,1');
+Route::middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class])->prefix('v1/comments')->group(function () {
+    Route::post('/{kind}/{target}', [\App\Http\Controllers\SocialCommentsController::class, 'store'])
+        ->whereIn('kind', ['profiles', 'albums'])->middleware('throttle:comment-write');
+    Route::delete('/{kind}/{target}/{comment}', [\App\Http\Controllers\SocialCommentsController::class, 'destroy'])
+        ->whereIn('kind', ['profiles', 'albums'])->where('comment', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+});
+
 Route::prefix('v1/library')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class])->group(function () {
+    Route::get('/profile-visibility', [\App\Http\Controllers\ProfileAlbumListsController::class, 'visibility']);
+    Route::put('/profile-visibility', [\App\Http\Controllers\ProfileAlbumListsController::class, 'updateVisibility'])->middleware('throttle:library-write');
     Route::get('/profile-album-lists', [\App\Http\Controllers\ProfileAlbumListsController::class, 'index']);
     Route::post('/profile-album-lists', [\App\Http\Controllers\ProfileAlbumListsController::class, 'save'])->middleware('throttle:library-write');
     Route::put('/profile-album-lists/{list}', [\App\Http\Controllers\ProfileAlbumListsController::class, 'save'])->where('list', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');

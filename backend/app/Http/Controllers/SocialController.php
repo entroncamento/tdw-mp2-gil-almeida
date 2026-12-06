@@ -8,6 +8,7 @@ use App\Models\ListeningEvent;
 use App\Models\Recommendation;
 use App\Models\User;
 use App\Services\Library\IdempotentCreation;
+use App\Services\Library\PublicProfile;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -124,8 +125,7 @@ class SocialController extends Controller
             ->orderByDesc('friendships.id')->offset($offset)->limit(26)->get();
 
         $friendIds = $rows->whereNotNull('accepted_at')->map(fn ($row) => $row->low_user_id == $id ? $row->high_user_id : $row->low_user_id);
-        $publicProfiles = DB::table('profile_album_lists')->whereIn('user_id', $friendIds)
-            ->where('is_public', true)->distinct()->pluck('user_id')->flip();
+        $publicProfiles = PublicProfile::query()->whereIn('id', $friendIds)->pluck('id')->flip();
 
         return $this->json(['items' => $rows->take(25)->map(fn ($row) => [
             'id' => $row->id,

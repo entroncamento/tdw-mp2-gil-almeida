@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\HandlesCatalogueFailures;
 use App\Http\Resources\AlbumResource;
 use App\Models\Album;
+use App\Services\Library\PublicProfile;
 use App\Services\Catalogue\CatalogueService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,13 +23,42 @@ final class ProfileAlbumListsController extends Controller
 
     public function publicProfile(int $user): JsonResponse
     {
-        $profile = DB::table('users')->where('id', $user)->first(['name', 'avatar_preset']);
-        $lists = $profile ? $this->lists($user, true) : [];
-        if ($lists === []) {
+        $profile = PublicProfile::query()->where('id', $user)
+            ->first(['name', 'avatar_preset', 'username', 'public_profile_bio']);
+        if (! $profile) {
             return $this->json(null, 404);
         }
 
-        return $this->json(['name' => $profile->name, 'avatar_preset' => $profile->avatar_preset, 'lists' => $lists]);
+        return $this->json([
+            'name' => $profile->name,
+            'avatar_preset' => $profile->avatar_preset,
+            'username' => $profile->username,
+            'bio' => $profile->public_profile_bio
+                ? DB::table('liner_notes_profiles')->where('user_id', $user)->value('tagline') : null,
+            'lists' => $this->lists($user, true),
+        ]);
+    }
+
+    public function visibility(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        return $this->json([
+            'visible' => PublicProfile::query()->where('id', $user->id)->exists(),
+            'show_bio' => (bool) $user->public_profile_bio,
+        ]);
+    }
+
+    public function updateVisibility(Request $request): JsonResponse
+    {
+        $settings = $request->validate(['visible' => 'required|boolean', 'show_bio' => 'required|boolean']);
+        DB::table('users')->where('id', $request->user()->id)->update([
+            'public_profile' => $settings['visible'],
+            'public_profile_bio' => $settings['show_bio'],
+        ]);
+        $request->user()->refresh();
+
+        return $this->visibility($request);
     }
 
     public function save(Request $request, CatalogueService $catalogue, ?int $list = null): JsonResponse

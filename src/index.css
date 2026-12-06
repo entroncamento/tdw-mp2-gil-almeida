@@ -2647,3 +2647,7 @@ body { font-size: 15px; line-height: 1.5; }
 .artist-timeline summary { cursor: pointer; }
 .artist-timeline table { width: 100%; margin-top: 12px; text-align: left; }
 .artist-timeline th, .artist-timeline td { padding: 6px; border-bottom: 1px solid var(--border); }
+
+.social-comments { margin-block: 32px; }
+.social-comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.social-comments textarea { width: 100%; }

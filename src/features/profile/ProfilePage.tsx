@@ -8,6 +8,7 @@ import { avatarPreset, avatarPresets, avatarPresetUrl, type AvatarPreset } from 
 import { ProfileAvatar } from "./ProfileAvatar";
 import { AlbumArtwork } from "../catalogue/components/AlbumArtwork";
 import { AlbumPicker } from "./AlbumPicker";
+import { PublicProfileSettings } from "./PublicProfileSettings";
 import { ProfileAlbumLists } from "./ProfileAlbumLists";
 import { readProfileDraft, storeProfileDraft, type ProfileDraft, type ProfileEditorMode } from "./profileDraft";
 import { json, libraryAlbum, privateRead, privateWrite } from "../library/libraryApi";
@@ -212,6 +213,7 @@ function ProfileForUser({ user }: { user: number }) {
           </ul>
         </section>
       </div>
+      <PublicProfileSettings user={user} />
       <ProfileAlbumLists user={user} />
       <section className="music-profile-rotation" aria-labelledby="profile-rotation-title">
         <header><h2 id="profile-rotation-title">In rotation</h2><Link to="/archive?view=diary">Listening Diary ↗</Link></header>

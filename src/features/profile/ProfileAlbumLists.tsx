@@ -83,6 +83,7 @@ export function ProfileAlbumLists({ user }: { user: number }) {
     onSuccess: next => {
       client.setQueryData(key, next);
       void client.invalidateQueries({ queryKey: ["public-profile-album-lists", String(user)] });
+      void client.invalidateQueries({ queryKey: ["library", user, "profile-visibility"] });
       setRemoveId(undefined);
       change(null);
     },
@@ -91,7 +92,6 @@ export function ProfileAlbumLists({ user }: { user: number }) {
   return <section className="music-profile-rotation" aria-labelledby="profile-album-lists">
     <header>
       <h2 id="profile-album-lists">Album lists</h2>
-      {lists.data?.some(list => list.is_public) && <Link to={`/profiles/${user}`}>View public profile ↗</Link>}
       <button type="button" className="auth-secondary" disabled={Boolean(draft) || !lists.data || lists.data.length >= 50} onClick={() => edit()}>New list</button>
     </header>
     {lists.isPending && <p role="status">Loading lists…</p>}

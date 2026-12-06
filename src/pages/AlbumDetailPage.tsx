@@ -1,4 +1,5 @@
 import { authEnabled } from "../features/auth/AuthProvider";
+import { SocialComments } from "../features/library/SocialComments";
 import { AlbumActivity } from "../features/library/LibraryActions";
 import { WishlistButton } from "../features/library/WishlistButton";
 import { Link, useLocation } from "react-router-dom";
@@ -123,6 +124,7 @@ export function AlbumDetailPage({
         </article>
 
         <RelatedReleases details={details} returnTo={returnTo} />
+        {remoteDetails && authEnabled && <SocialComments kind="albums" target={groupId} />}
       </div>
     </main>
   );

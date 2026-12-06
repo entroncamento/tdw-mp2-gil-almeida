@@ -1,0 +1,705 @@
+{
+  "albums": {
+    "sweet": {
+      "id": "a2262a54-b93a-3711-a868-32939624fef5",
+      "title": "Velocity : Design : Comfort",
+      "first-release-date": "2003-06-10",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "artist-credit": [
+        {
+          "name": "Sweet Trip",
+          "joinphrase": "",
+          "artist": {
+            "id": "52fbc948-398c-45f6-833b-dd75164b896a",
+            "name": "Sweet Trip",
+            "sort-name": "Sweet Trip"
+          }
+        }
+      ],
+      "genres": [
+        {
+          "name": "dream pop",
+          "count": 1
+        },
+        {
+          "name": "electronic",
+          "count": 3
+        },
+        {
+          "name": "glitch",
+          "count": 4
+        },
+        {
+          "name": "glitch pop",
+          "count": 1
+        },
+        {
+          "name": "idm",
+          "count": 7
+        },
+        {
+          "name": "leftfield",
+          "count": 2
+        },
+        {
+          "name": "shoegaze",
+          "count": 6
+        }
+      ]
+    },
+    "dummy": {
+      "id": "48140466-cff6-3222-bd55-63c27e43190d",
+      "title": "Dummy",
+      "first-release-date": "1994-08-22",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "artist-credit": [
+        {
+          "name": "Portishead",
+          "joinphrase": "",
+          "artist": {
+            "id": "8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11",
+            "name": "Portishead",
+            "sort-name": "Portishead"
+          }
+        }
+      ],
+      "genres": [
+        {
+          "name": "acid jazz",
+          "count": 1
+        },
+        {
+          "name": "downtempo",
+          "count": 1
+        },
+        {
+          "name": "electronic",
+          "count": 3
+        },
+        {
+          "name": "trip hop",
+          "count": 20
+        }
+      ]
+    },
+    "kid-a": {
+      "id": "e75c0549-ad55-39e3-8025-c72c5d4a3c5d",
+      "title": "Kid A",
+      "first-release-date": "2000-08-03",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "artist-credit": [
+        {
+          "name": "Radiohead",
+          "joinphrase": "",
+          "artist": {
+            "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+            "name": "Radiohead",
+            "sort-name": "Radiohead"
+          }
+        }
+      ],
+      "genres": [
+        {
+          "name": "alternative rock",
+          "count": 6
+        },
+        {
+          "name": "ambient",
+          "count": 2
+        },
+        {
+          "name": "ambient pop",
+          "count": 1
+        },
+        {
+          "name": "art pop",
+          "count": 2
+        },
+        {
+          "name": "art rock",
+          "count": 11
+        },
+        {
+          "name": "avant-garde",
+          "count": 3
+        },
+        {
+          "name": "electronic",
+          "count": 14
+        },
+        {
+          "name": "electronica",
+          "count": 2
+        },
+        {
+          "name": "experimental rock",
+          "count": 10
+        },
+        {
+          "name": "idm",
+          "count": 2
+        },
+        {
+          "name": "indie rock",
+          "count": 1
+        },
+        {
+          "name": "indietronica",
+          "count": 1
+        },
+        {
+          "name": "leftfield",
+          "count": 1
+        },
+        {
+          "name": "post-rock",
+          "count": 3
+        },
+        {
+          "name": "rock",
+          "count": 3
+        }
+      ]
+    },
+    "monstro": {
+      "id": "b1019132-ba70-360c-b314-6b58521a812b",
+      "title": "O Monstro Precisa de Amigos",
+      "first-release-date": "1999-11-22",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "artist-credit": [
+        {
+          "name": "Ornatos Violeta",
+          "joinphrase": "",
+          "artist": {
+            "id": "7a749f7d-2c67-4900-b4ba-1454c609ee79",
+            "name": "Ornatos Violeta",
+            "sort-name": "Ornatos Violeta"
+          }
+        }
+      ],
+      "genres": [
+        {
+          "name": "alternative rock",
+          "count": 1
+        },
+        {
+          "name": "rock",
+          "count": 1
+        }
+      ]
+    },
+    "space": {
+      "id": "2458a981-bc0e-4359-8f3b-b53c25ed4830",
+      "title": "Space 1.8",
+      "first-release-date": "2021-09-03",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "artist-credit": [
+        {
+          "name": "Nala Sinephro",
+          "joinphrase": "",
+          "artist": {
+            "id": "46a4b150-be30-44b3-a337-e06a72657d33",
+            "name": "Nala Sinephro",
+            "sort-name": "Sinephro, Nala"
+          }
+        }
+      ],
+      "genres": [
+        {
+          "name": "ambient",
+          "count": 1
+        },
+        {
+          "name": "contemporary jazz",
+          "count": 1
+        },
+        {
+          "name": "jazz",
+          "count": 2
+        },
+        {
+          "name": "nu jazz",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "releases": {
+    "sweet-cd": {
+      "id": "3cefa359-a572-4bc8-b7c3-e69a542bc5e2",
+      "title": "Velocity : Design : Comfort.",
+      "date": "2003-06-10",
+      "country": "US",
+      "barcode": "708527013625",
+      "status": "Official",
+      "disambiguation": "",
+      "album": "sweet",
+      "label-info": [
+        {
+          "catalog-number": "DRL 136",
+          "label": {
+            "id": "8a6785c2-26ca-4198-ac89-25d908e65c35",
+            "name": "Darla Records"
+          }
+        }
+      ],
+      "media": [
+        {
+          "position": 1,
+          "format": "CD",
+          "title": "",
+          "track-count": 12,
+          "tracks": [
+            {
+              "id": "4f91ccf6-549f-3782-8d82-9ab0a1450c81",
+              "position": 1,
+              "number": "1",
+              "title": "Tekka",
+              "length": 188893,
+              "recording": {
+                "id": "2890af52-377f-4b21-b057-9fac7826f8a4",
+                "title": "Tekka",
+                "length": 188893
+              }
+            },
+            {
+              "id": "b9245020-7841-3c47-a0ce-3f2750e5056a",
+              "position": 2,
+              "number": "2",
+              "title": "Dsco",
+              "length": 191133,
+              "recording": {
+                "id": "8ef5deae-63c6-487f-bca9-ba3e34d4dded",
+                "title": "Dsco",
+                "length": 191133
+              }
+            },
+            {
+              "id": "d3b387f1-e61a-301c-9377-da035ca3259d",
+              "position": 3,
+              "number": "3",
+              "title": "Velocity",
+              "length": 514933,
+              "recording": {
+                "id": "7ec1a488-78b1-4ecd-a0a5-c6855562a71c",
+                "title": "Velocity",
+                "length": 514933
+              }
+            },
+            {
+              "id": "a4d39678-da63-360a-9f33-a488a12bd287",
+              "position": 4,
+              "number": "4",
+              "title": "Fruitcake and Cookies",
+              "length": 478640,
+              "recording": {
+                "id": "32140972-d314-4b81-999b-e7ae3dea3467",
+                "title": "Fruitcake and Cookies",
+                "length": 478640
+              }
+            },
+            {
+              "id": "8e4a37e5-f979-3b17-8400-ea5ea08f5929",
+              "position": 5,
+              "number": "5",
+              "title": "Sept",
+              "length": 506293,
+              "recording": {
+                "id": "5440a9e4-c304-4546-a7f7-d46bb6567938",
+                "title": "Sept",
+                "length": 506293
+              }
+            },
+            {
+              "id": "aded7f06-d7c5-3c21-8297-1c4f2e61b9a1",
+              "position": 6,
+              "number": "6",
+              "title": "Pro : Lov : Ad",
+              "length": 346306,
+              "recording": {
+                "id": "fa914f61-616a-4dfc-955e-b1c89c80e81d",
+                "title": "Pro : Lov : Ad",
+                "length": 346306
+              }
+            },
+            {
+              "id": "e9a29e9d-dcc5-3a28-8a1d-6f1296bf156a",
+              "position": 7,
+              "number": "7",
+              "title": "Design : 1",
+              "length": 212266,
+              "recording": {
+                "id": "05783c08-a2fc-4f57-9c17-8deb52ad5d43",
+                "title": "Design : 1",
+                "length": 212266
+              }
+            },
+            {
+              "id": "f7735292-b15d-363d-b019-9939b6bd88fb",
+              "position": 8,
+              "number": "8",
+              "title": "International",
+              "length": 622893,
+              "recording": {
+                "id": "fb356a45-435e-4e38-80d7-ac780e734391",
+                "title": "International",
+                "length": 622893
+              }
+            },
+            {
+              "id": "e70bc8c9-bd41-3233-878a-9fb23c113658",
+              "position": 9,
+              "number": "9",
+              "title": "Dedicated",
+              "length": 350733,
+              "recording": {
+                "id": "fc8cf06a-709a-4f9d-a429-ab21ba8638d5",
+                "title": "Dedicated",
+                "length": 350733
+              }
+            },
+            {
+              "id": "9d2a58cb-b746-3dcb-b16e-71373a139efa",
+              "position": 10,
+              "number": "10",
+              "title": "Chocolate Matter",
+              "length": 243706,
+              "recording": {
+                "id": "e1352cc5-1882-41f0-b5ce-4fb606633bf6",
+                "title": "Chocolate Matter",
+                "length": 243706
+              }
+            },
+            {
+              "id": "e329eb47-1e48-3ca0-a871-c3960bbe0f57",
+              "position": 11,
+              "number": "11",
+              "title": "To All the Dancers of the World, a Round Form of Fantasy",
+              "length": 378600,
+              "recording": {
+                "id": "2e78d9e3-003c-4e3b-8581-9342982c6888",
+                "title": "To All the Dancers of the World, a Round Form of Fantasy",
+                "length": 378600
+              }
+            },
+            {
+              "id": "4d362a51-1e31-3d27-b3b9-f6872b41b556",
+              "position": 12,
+              "number": "12",
+              "title": "Design : 2 : 3",
+              "length": 377626,
+              "recording": {
+                "id": "f1589f72-b420-4581-abf7-b42c2e5eb993",
+                "title": "Design : 2 : 3",
+                "length": 377626
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dummy-vinyl": {
+      "id": "f3f1fbda-df20-4ee3-af8b-b64ebf9605cf",
+      "title": "Dummy",
+      "date": "1994-10-17",
+      "country": "GB",
+      "barcode": "042282852212",
+      "status": "Official",
+      "disambiguation": "",
+      "album": "dummy",
+      "label-info": [
+        {
+          "catalog-number": "828 522-1",
+          "label": {
+            "id": "cd275ac6-9af0-4465-895b-462208cb716e",
+            "name": "Go! Beat"
+          }
+        }
+      ],
+      "media": [
+        {
+          "position": 1,
+          "format": "12\" Vinyl",
+          "title": "",
+          "track-count": 10,
+          "tracks": [
+            {
+              "id": "37353bd6-83b1-3c61-b2ac-b07195d3f005",
+              "position": 1,
+              "number": "A1",
+              "title": "Mysterons",
+              "length": 296000,
+              "recording": {
+                "id": "b5d7d380-f43a-4c1f-a5de-694150b093ac",
+                "title": "Mysterons",
+                "length": 306200
+              }
+            },
+            {
+              "id": "cf1f94b5-97b4-38da-a124-10a718a761dc",
+              "position": 2,
+              "number": "A2",
+              "title": "Sour Times",
+              "length": 245000,
+              "recording": {
+                "id": "1234a7ae-2af2-4291-aa84-bd0bafe291a1",
+                "title": "Sour Times",
+                "length": 253760
+              }
+            },
+            {
+              "id": "d3780064-3b97-3c69-a428-ecbf2e88843c",
+              "position": 3,
+              "number": "A3",
+              "title": "Strangers",
+              "length": 229000,
+              "recording": {
+                "id": "fb1fe612-5413-49d4-a4f2-8b5e77ff761e",
+                "title": "Strangers",
+                "length": 229000
+              }
+            },
+            {
+              "id": "bd6afc10-aef9-38f5-8b87-0bce9f991082",
+              "position": 4,
+              "number": "A4",
+              "title": "It Could Be Sweet",
+              "length": 250000,
+              "recording": {
+                "id": "c837f888-d471-4b07-bcbc-1b9f7406ec1a",
+                "title": "It Could Be Sweet",
+                "length": 259959
+              }
+            },
+            {
+              "id": "9e61fa8f-40b1-3d56-ad8f-727716c7b2cf",
+              "position": 5,
+              "number": "A5",
+              "title": "Wandering Star",
+              "length": 286000,
+              "recording": {
+                "id": "9170054a-8a9b-4f33-b31f-4ed58347154a",
+                "title": "Wandering Star",
+                "length": 293960
+              }
+            },
+            {
+              "id": "a550a661-8a5b-3eb7-8b16-09f3aed6564a",
+              "position": 6,
+              "number": "B1",
+              "title": "Numb",
+              "length": 223000,
+              "recording": {
+                "id": "977c23ba-10e0-4c03-a882-5896e58717ae",
+                "title": "Numb",
+                "length": 237866
+              }
+            },
+            {
+              "id": "ce7ab916-4ada-35a5-aab4-8236e663a49b",
+              "position": 7,
+              "number": "B2",
+              "title": "Roads",
+              "length": 296000,
+              "recording": {
+                "id": "ef37de8d-8fab-42ed-82da-fbfe25715989",
+                "title": "Roads",
+                "length": 296000
+              }
+            },
+            {
+              "id": "5adce8c8-0c15-324e-bbbf-1ea7f3a10700",
+              "position": 8,
+              "number": "B3",
+              "title": "Pedestal",
+              "length": 210000,
+              "recording": {
+                "id": "c7baf0bc-77ed-454e-92a0-687f6b70d612",
+                "title": "Pedestal",
+                "length": 221000
+              }
+            },
+            {
+              "id": "96b23dd8-d76c-3822-907a-e2dc09e364cf",
+              "position": 9,
+              "number": "B4",
+              "title": "Biscuit",
+              "length": 274000,
+              "recording": {
+                "id": "5efc1689-a6e8-45d3-a481-774be58e8b59",
+                "title": "Biscuit",
+                "length": 304026
+              }
+            },
+            {
+              "id": "027c31b1-2b5c-3350-a82e-83b852afa8d1",
+              "position": 10,
+              "number": "B5",
+              "title": "Glory Box",
+              "length": 289000,
+              "recording": {
+                "id": "b942a0e0-0be7-495c-a60e-9d63610d0c98",
+                "title": "Glory Box",
+                "length": 289000
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "kid-a-cassette": {
+      "id": "1c10e255-c03f-4e60-b957-7a86e71faa59",
+      "title": "Kid A",
+      "date": "2000",
+      "country": "US",
+      "barcode": "724352775347",
+      "status": "Official",
+      "disambiguation": "",
+      "album": "kid-a",
+      "label-info": [
+        {
+          "catalog-number": "C4 7243 5 27753 4 7",
+          "label": {
+            "id": "abea2d3e-eabf-4480-ab24-9382dd642c73",
+            "name": "Capitol Records"
+          }
+        }
+      ],
+      "media": [
+        {
+          "position": 1,
+          "format": "Cassette",
+          "title": "",
+          "track-count": 10,
+          "tracks": [
+            {
+              "id": "73b1a609-8d8c-4854-b456-91ed12e97c4c",
+              "position": 1,
+              "number": "A1",
+              "title": "Everything in Its Right Place",
+              "length": 251426,
+              "recording": {
+                "id": "60bd9d53-01ff-4562-8058-eb44b3940317",
+                "title": "Everything in Its Right Place",
+                "length": 251426
+              }
+            },
+            {
+              "id": "a10bcfa9-bb07-463b-930d-7edc89f54982",
+              "position": 2,
+              "number": "A2",
+              "title": "Kid A",
+              "length": 284506,
+              "recording": {
+                "id": "0852f01a-1832-453d-ae8e-345499ecc027",
+                "title": "Kid A",
+                "length": 284506
+              }
+            },
+            {
+              "id": "0cdf3aca-5aca-4f02-a5ac-6cb2152ca7b5",
+              "position": 3,
+              "number": "A3",
+              "title": "The National Anthem",
+              "length": 351693,
+              "recording": {
+                "id": "c7492f6e-adf3-4ff5-85dc-33d527dc81d8",
+                "title": "The National Anthem",
+                "length": 351693
+              }
+            },
+            {
+              "id": "ebfb06cc-25c0-45e6-a704-608567e46c03",
+              "position": 4,
+              "number": "A4",
+              "title": "How to Disappear Completely",
+              "length": 356333,
+              "recording": {
+                "id": "740d324e-4356-4116-812d-17ea76a190ce",
+                "title": "How to Disappear Completely",
+                "length": 356333
+              }
+            },
+            {
+              "id": "90d20b31-ec33-467b-8f14-0d329401bdc2",
+              "position": 5,
+              "number": "A5",
+              "title": "Treefingers",
+              "length": 222600,
+              "recording": {
+                "id": "31c89fdc-afdb-4d84-bc61-2dbabf0b4f23",
+                "title": "Treefingers",
+                "length": 222600
+              }
+            },
+            {
+              "id": "1f87fd14-680a-4027-827b-f608480beb2c",
+              "position": 6,
+              "number": "B1",
+              "title": "Optimistic",
+              "length": 315973,
+              "recording": {
+                "id": "4d7b8fcb-fafc-4416-9170-752f12e10a2e",
+                "title": "Optimistic",
+                "length": 315973
+              }
+            },
+            {
+              "id": "6d0a6913-7240-4f48-b288-307ddc5e0230",
+              "position": 7,
+              "number": "B2",
+              "title": "In Limbo",
+              "length": 211000,
+              "recording": {
+                "id": "27f5b46c-f749-40e7-bc10-1524393168f0",
+                "title": "In Limbo",
+                "length": 211000
+              }
+            },
+            {
+              "id": "6acaad99-bb1c-4b49-b108-988706e33bdb",
+              "position": 8,
+              "number": "B3",
+              "title": "Idioteque",
+              "length": 309093,
+              "recording": {
+                "id": "1c0377bb-c00b-4bbe-b4b2-615f13324adc",
+                "title": "Idioteque",
+                "length": 309093
+              }
+            },
+            {
+              "id": "46567288-a2b9-40de-aa3f-43d79a1b8dcd",
+              "position": 9,
+              "number": "B4",
+              "title": "Morning Bell",
+              "length": 275800,
+              "recording": {
+                "id": "5616efb3-4c50-40ab-a792-e2e34faae75f",
+                "title": "Morning Bell",
+                "length": 275800
+              }
+            },
+            {
+              "id": "d52eb3ec-f15c-43ee-8c73-d91f733ceab6",
+              "position": 10,
+              "number": "B5",
+              "title": "Motion Picture Soundtrack",
+              "length": 419466,
+              "recording": {
+                "id": "f8764ab0-996b-40c8-9645-10f47e8c43d0",
+                "title": "Motion Picture Soundtrack / [untitled]",
+                "length": 419466
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -13,6 +13,8 @@ SPINE é uma aplicação web de descoberta musical e arquivo de edições físic
 
 O catálogo e as fichas podem ser consultados sem sessão. Para explorar a coleção pessoal, as estatísticas e as funcionalidades sociais, usa uma conta. As credenciais de avaliação são partilhadas em privado.
 
+Para preparar uma base descartável para avaliação, segue o [guia de demonstração](docs/demo/README.md).
+
 ## Arquitetura
 
 O frontend em **React, TypeScript e Vite** usa React Router para a navegação, TanStack Query para os dados da API e Three.js para os modelos 3D. A **API Laravel** gere sessões, catálogo e biblioteca pessoal. O **PostgreSQL** guarda os dados e a fila de trabalho processada pelo worker.

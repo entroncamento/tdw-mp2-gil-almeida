@@ -102,6 +102,36 @@ class SocialLibraryTest extends TestCase
         $this->getJson($byId)->assertNotFound()->assertExactJson(['data' => null]);
     }
 
+    public function test_default_visibility_backfill_only_publishes_profiles_without_a_choice(): void
+    {
+        $legacy = User::factory()->create(['username' => 'legacy_listener']);
+        $private = User::factory()->create(['username' => 'private_listener', 'public_profile' => false, 'public_profile_bio' => true]);
+        $public = User::factory()->create(['username' => 'public_listener', 'public_profile' => true, 'public_profile_bio' => true]);
+
+        DB::table('liner_notes_profiles')->insert([
+            ['user_id' => $legacy->id, 'tagline' => 'Private legacy bio'],
+            ['user_id' => $public->id, 'tagline' => 'Published bio'],
+        ]);
+        DB::table('profile_album_lists')->insert([
+            ['user_id' => $legacy->id, 'name' => 'Private list', 'is_public' => false],
+            ['user_id' => $public->id, 'name' => 'Public list', 'is_public' => true],
+        ]);
+
+        $legacyUrl = '/api/v1/users/legacy_listener/profile';
+        $this->getJson($legacyUrl)->assertNotFound();
+
+        $migration = require database_path('migrations/2026_12_06_130000_publish_profiles_without_visibility_choice.php');
+        $migration->up();
+
+        $this->getJson($legacyUrl)->assertOk()->assertJsonPath('data.bio', null)
+            ->assertJsonCount(0, 'data.lists')->assertJsonMissingPath('data.history');
+        $this->getJson('/api/v1/users/private_listener/profile')->assertNotFound()->assertExactJson(['data' => null]);
+        $this->getJson('/api/v1/users/public_listener/profile')->assertOk()
+            ->assertJsonPath('data.bio', 'Published bio')->assertJsonPath('data.lists.0.name', 'Public list');
+        $this->assertDatabaseHas('users', ['id' => $private->id, 'public_profile' => false, 'public_profile_bio' => true]);
+        $this->assertDatabaseHas('profile_album_lists', ['user_id' => $legacy->id, 'name' => 'Private list', 'is_public' => false]);
+    }
+
     public function test_public_profiles_expose_only_opted_in_data_and_scope_comment_permissions(): void
     {
         [$owner, $author] = User::factory()->count(2)->create()->all();

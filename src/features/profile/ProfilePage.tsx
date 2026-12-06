@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { Album } from "../../types/album";
 import { sessionKey, useAuth } from "../auth/AuthProvider";
 import type { AuthUser } from "../auth/authApi";
@@ -149,7 +149,9 @@ function ProfileEditor({ profile, user, mode, close }: { profile: Profile; user:
 }
 
 function ProfileForUser({ user }: { user: number }) {
+  const [params, setParams] = useSearchParams();
   const [editor, setEditor] = useState<ProfileEditorMode | null>(() => {
+    if (params.get("edit") === "1") return "profile";
     const draft = readProfileDraft(user);
     return draft ? draft.editor ?? "profile" : null;
   });
@@ -181,6 +183,11 @@ function ProfileForUser({ user }: { user: number }) {
     storeProfileDraft(user, null);
     setSaved(didSave);
     setEditor(null);
+    if (params.has("edit")) {
+      const next = new URLSearchParams(params);
+      next.delete("edit");
+      setParams(next, { replace: true });
+    }
     requestAnimationFrame(() => (editorTrigger.current?.isConnected ? editorTrigger.current : editButton.current)?.focus());
   }
 

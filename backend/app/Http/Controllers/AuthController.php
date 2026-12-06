@@ -26,6 +26,7 @@ class AuthController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'public_profile' => ['sometimes', 'required', 'boolean'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['bail', 'required', 'string', 'min:12', 'confirmed', $this->passwordBytes()],
         ]);
@@ -41,6 +42,7 @@ class AuthController extends Controller
                     'password' => $password,
                 ]);
                 $user->username = Usernames::availableFor($user->name);
+                $user->public_profile = (bool) ($validated['public_profile'] ?? true);
                 $user->save();
 
                 return $user;
@@ -100,6 +102,7 @@ class AuthController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                ...($user->username === null ? [] : ['username' => $user->username]),
                 ...($user->avatar_preset === null ? [] : ['avatar_preset' => $user->avatar_preset]),
             ],
         ], $status)->header('Cache-Control', 'private, no-store');

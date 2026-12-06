@@ -43,8 +43,14 @@ class AuthLifecycleTest extends TestCase
             'id' => $user->id,
             'name' => 'Rotation User',
             'email' => 'listener@example.com',
+            'username' => 'rotation_user',
         ]]);
         $this->assertSame('rotation_user', $user->username);
+        $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.username', 'rotation_user');
+        $this->getJson('/api/v1/users/rotation_user/profile')->assertOk()
+            ->assertJsonPath('data.name', 'Rotation User')->assertJsonPath('data.username', 'rotation_user')
+            ->assertJsonPath('data.avatar_preset', null)->assertJsonCount(0, 'data.lists')
+            ->assertJsonMissingPath('data.history');
         $this->getJson('/api/v1/library/liner-notes')->assertOk()->assertJsonPath('data.username', 'rotation_user');
         $this->assertNotSame(self::PASSWORD, $user->password);
         $this->assertTrue(Hash::check(self::PASSWORD, $user->password));
@@ -90,6 +96,16 @@ class AuthLifecycleTest extends TestCase
         $this->assertSame('Live_Mix', $first->fresh()->username);
         $this->assertSame('live_mix_2', $second->fresh()->username);
         $this->assertSame('listener', $fallback->fresh()->username);
+    }
+
+    public function test_registration_can_choose_a_private_profile(): void
+    {
+        $this->postJson('/api/v1/auth/register', [...$this->registration(), 'public_profile' => false])
+            ->assertCreated()->assertJsonPath('data.username', 'rotation_user');
+
+        $this->assertDatabaseHas('users', ['username' => 'rotation_user', 'public_profile' => false]);
+        $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.username', 'rotation_user');
+        $this->getJson('/api/v1/users/rotation_user/profile')->assertNotFound()->assertExactJson(['data' => null]);
     }
 
     public function test_registration_rejects_invalid_input(): void

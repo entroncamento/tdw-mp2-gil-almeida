@@ -35,7 +35,7 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
     const password = String(values.get("password") ?? "");
     setError(null);
     try {
-      if (registering) await auth.signUp({ name: String(values.get("name") ?? ""), email, password, password_confirmation: String(values.get("password_confirmation") ?? "") });
+      if (registering) await auth.signUp({ name: String(values.get("name") ?? ""), email, password, password_confirmation: String(values.get("password_confirmation") ?? ""), public_profile: values.get("profile_visibility") !== "private" });
       else await auth.signIn({ email, password });
       form.reset();
     } catch (failure) {
@@ -54,6 +54,13 @@ function AuthForm({ mode }: { mode: "login" | "register" }) {
           <label>Email<input name="email" type="email" autoComplete="email" required maxLength={255} aria-invalid={Boolean(fields.email)} /></label>
           <label>Password<input name="password" type="password" autoComplete={registering ? "new-password" : "current-password"} required minLength={registering ? 12 : undefined} aria-invalid={Boolean(fields.password)} /></label>
           {registering && <><p className="auth-note">At least 12 characters, at most 72 UTF-8 bytes.</p><label>Confirm password<input name="password_confirmation" type="password" autoComplete="new-password" required minLength={12} aria-invalid={Boolean(fields.password_confirmation)} /></label></>}
+          {registering && <>
+            <label>Profile visibility<select name="profile_visibility" defaultValue="public" aria-describedby="registration-visibility-note" aria-invalid={Boolean(fields.public_profile)}>
+              <option value="public">Public (default)</option>
+              <option value="private">Private</option>
+            </select></label>
+            <p id="registration-visibility-note" className="auth-note">A public profile shows your name, avatar and @username. Your listening history stays private.</p>
+          </>}
           {error && <div role="alert" className="auth-error"><p>{error.message}</p>{Object.entries(fields).map(([field, messages]) => <p key={field}>{messages.join(" ")}</p>)}</div>}
           <button type="submit" className="auth-submit">{auth.busy ? "Please wait…" : registering ? "Create account" : "Sign in"}</button>
         </fieldset>

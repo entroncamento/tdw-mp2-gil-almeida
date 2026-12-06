@@ -1,8 +1,8 @@
 import { avatarPreset, type AvatarPreset } from "../profile/avatarPresets";
 
-export type AuthUser = { id: number; name: string; email: string; avatar_preset?: AvatarPreset | null };
+export type AuthUser = { id: number; name: string; email: string; username?: string; avatar_preset?: AvatarPreset | null };
 export type LoginInput = { email: string; password: string };
-export type RegisterInput = LoginInput & { name: string; password_confirmation: string };
+export type RegisterInput = LoginInput & { name: string; password_confirmation: string; public_profile: boolean };
 
 export class AuthError extends Error {
   constructor(public readonly status: number, message: string, public readonly fields: Record<string, string[]> = {}) {
@@ -26,7 +26,7 @@ async function request(path: string, options: RequestInit = {}): Promise<Respons
   const payload: unknown = await response.json().catch(() => null);
   const fields: Record<string, string[]> = {};
   if (response.status === 422 && payload && typeof payload === "object" && "errors" in payload && payload.errors && typeof payload.errors === "object") {
-    for (const key of ["name", "email", "password", "password_confirmation"]) {
+    for (const key of ["name", "email", "password", "password_confirmation", "public_profile"]) {
       const value = (payload.errors as Record<string, unknown>)[key];
       if (Array.isArray(value)) fields[key] = value.filter((item): item is string => typeof item === "string");
     }
@@ -46,7 +46,7 @@ async function profile(response: Response): Promise<AuthUser> {
   if (payload && typeof payload === "object" && "data" in payload && payload.data && typeof payload.data === "object") {
     const user = payload.data as Partial<AuthUser>;
     if (typeof user.id === "number" && Number.isSafeInteger(user.id) && typeof user.name === "string" && typeof user.email === "string") {
-      return { id: user.id, name: user.name, email: user.email, ...("avatar_preset" in user ? { avatar_preset: avatarPreset(user.avatar_preset) } : {}) };
+      return { id: user.id, name: user.name, email: user.email, ...(typeof user.username === 'string' ? { username: user.username } : {}), ...("avatar_preset" in user ? { avatar_preset: avatarPreset(user.avatar_preset) } : {}) };
     }
   }
   throw new AuthError(502, "Invalid account response.");

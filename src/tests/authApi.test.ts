@@ -49,7 +49,7 @@ describe("Session authentication API", () => {
   });
   it("returns register field errors without retrying writes", async () => {
     fetchMock.mockResolvedValueOnce(empty()).mockResolvedValueOnce(json({ errors: { email: ["Taken"] } }, 422));
-    await expect(register({ ...credentials, name: user.name, password_confirmation: credentials.password })).rejects.toMatchObject({ status: 422, fields: { email: ["Taken"] } });
+    await expect(register({ ...credentials, name: user.name, password_confirmation: credentials.password, public_profile: true })).rejects.toMatchObject({ status: 422, fields: { email: ["Taken"] } });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
   it("does not treat a server failure as a guest session", async () => {

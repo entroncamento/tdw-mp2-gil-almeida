@@ -43,15 +43,14 @@ export function ExplorePage() {
   const ranked = browseRanking && community.data?.available === true;
   const metadataSearch = canSearchLocal && source === "online" && Boolean(normalized);
   const discovery = useQuery({
-    queryKey: ["discovery-albums", normalized, sort],
-    queryFn: ({ signal }) => discoverySearch(normalized, sort, signal),
+    queryKey: ["discovery-albums", normalized, sort, scope],
+    queryFn: ({ signal }) => discoverySearch(normalized, sort, scope, signal),
     enabled: metadataSearch,
     retry: false,
     staleTime: 300_000,
     select: rows => {
-      const eligible = scope === "main" ? rows.filter(row => row.kind === "album") : rows;
       const start = (page - 1) * MUSICBRAINZ_PAGE_SIZE;
-      return { items: eligible.slice(start, start + MUSICBRAINZ_PAGE_SIZE), total: eligible.length, stale: false };
+      return { items: rows.slice(start, start + MUSICBRAINZ_PAGE_SIZE), total: rows.length, stale: false };
     },
   });
   const catalogue = useAlbumSearch(normalized, page, !metadataSearch && !curated && !checkingCommunity && !ranked, scope, source, sort);
@@ -138,9 +137,9 @@ export function ExplorePage() {
       <section className="prototype-explore-controls" aria-label="Catalogue filters">
       <div className="prototype-explore-search"><SearchField value={normalized} onSubmit={setQuery} /></div>
             <label className="sort-control">
-              <span title="Main albums excludes live releases, compilations, remixes, demos and DJ mixes">Album types</span>
+              <span title={metadataSearch ? "Albums and EPs from Deezer" : "Main albums excludes live releases, compilations, remixes, demos and DJ mixes"}>Album types</span>
               <select value={scope} onChange={(event) => setScope(event.currentTarget.value === "all" ? "all" : "main")}>
-                <option value="main">Main albums</option>
+                <option value="main">{metadataSearch ? "Albums & EPs" : "Main albums"}</option>
                 <option value="all">All album types</option>
               </select>
             </label>

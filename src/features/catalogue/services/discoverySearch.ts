@@ -9,8 +9,8 @@ async function discoveryRequest(path: string, params: URLSearchParams, signal?: 
   return response.json();
 }
 
-export async function discoverySearch(q: string, sort: string, signal?: AbortSignal): Promise<(Album & { kind: string })[]> {
-  const data = await discoveryRequest("search", new URLSearchParams({ q, sort }), signal);
+export async function discoverySearch(q: string, sort: string, scope: string, signal?: AbortSignal): Promise<(Album & { kind: string })[]> {
+  const data = await discoveryRequest("search", new URLSearchParams({ q, sort, scope }), signal);
   if (!Array.isArray(data.items)) throw new CatalogueError("Invalid discovery response");
   return data.items;
 }

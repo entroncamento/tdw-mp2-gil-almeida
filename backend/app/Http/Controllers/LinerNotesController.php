@@ -38,6 +38,8 @@ class LinerNotesController extends Controller
             'name' => $user->name,
             'avatar_preset' => $user->avatar_preset,
             'username' => $user->username,
+            'badges' => \Illuminate\Support\Facades\DB::table('profile_badges')->where('user_id', $user->id)
+                ->orderBy('id')->get(['badge', 'serial']),
             'tagline' => $profile->first()?->tagline,
             'picks' => $picks->filter(fn ($pick) => $albums->has($pick->album_id))->map(fn ($pick) => [
                 'role' => $pick->role, 'album' => new AlbumResource($albums[$pick->album_id]), 'note' => $pick->note,

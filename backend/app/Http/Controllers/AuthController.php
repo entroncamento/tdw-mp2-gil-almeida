@@ -45,6 +45,14 @@ class AuthController extends Controller
                 $user->public_profile = (bool) ($validated['public_profile'] ?? true);
                 $user->save();
 
+                // Registration already holds the username transaction lock.
+                $serial = 1 + (int) DB::table('profile_badges')->max('serial');
+                if ($serial <= 100) {
+                    DB::table('profile_badges')->insert([
+                        'user_id' => $user->id, 'badge' => 'first_pressing', 'serial' => $serial,
+                    ]);
+                }
+
                 return $user;
             });
         } catch (UniqueConstraintViolationException) {

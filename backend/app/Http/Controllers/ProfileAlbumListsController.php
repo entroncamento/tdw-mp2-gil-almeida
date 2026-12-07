@@ -45,6 +45,8 @@ final class ProfileAlbumListsController extends Controller
             'name' => $profile->name,
             'avatar_preset' => $profile->avatar_preset,
             'username' => $profile->username,
+            'badges' => \Illuminate\Support\Facades\DB::table('profile_badges')->where('user_id', $profile->id)
+                ->orderBy('id')->get(['badge', 'serial']),
             'bio' => $profile->public_profile_bio
                 ? DB::table('liner_notes_profiles')->where('user_id', $profile->id)->value('tagline') : null,
             'favourites' => AlbumResource::collection(ProfileFavourites::orderedAlbums($profile->id)),

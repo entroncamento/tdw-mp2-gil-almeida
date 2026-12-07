@@ -152,3 +152,18 @@
 .profile-album-list { margin-top: 20px; }
 .profile-album-list > ul { grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); max-width: 760px; }
 .profile-album-list h3 { margin: 0; }
+
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  grid-column: 2 / -1;
+}
+.profile-badges details {
+  border: 1px solid currentColor;
+  padding: .3rem .6rem;
+  border-radius: .25rem;
+  font-size: .85rem;
+}
+.profile-badges summary { cursor: pointer; }
+.profile-badges small { display: block; margin-top: .35rem; }

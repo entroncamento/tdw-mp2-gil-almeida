@@ -6,6 +6,7 @@ import { SocialComments } from "../library/SocialComments";
 import { AlbumListCovers, decodeAlbumLists } from "./ProfileAlbumLists";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { avatarPreset } from "./avatarPresets";
+import { ProfileBadges, type ProfileBadge } from "./ProfileBadges";
 import "./profile.css";
 
 export function PublicAlbumListsProfile() {
@@ -26,11 +27,12 @@ export function PublicAlbumListsProfile() {
     refetchOnWindowFocus: "always",
     queryFn: async ({ signal }) => {
       const result = await json(await request(endpoint, { signal })) as {
-        data: { id: number; name: string; avatar_preset: unknown; username?: string | null; bio?: string | null; favourites: unknown[]; lists: Parameters<typeof decodeAlbumLists>[0] };
+        data: { id: number; name: string; avatar_preset: unknown; badges?: ProfileBadge[]; username?: string | null; bio?: string | null; favourites: unknown[]; lists: Parameters<typeof decodeAlbumLists>[0] };
       };
       return {
         id: result.data.id,
         name: result.data.name,
+        badges: result.data.badges,
         username: result.data.username,
         bio: result.data.bio,
         avatar: avatarPreset(result.data.avatar_preset),
@@ -48,6 +50,7 @@ export function PublicAlbumListsProfile() {
           <ProfileAvatar className="profile-monogram" name={profile.data.name} preset={profile.data.avatar} />
           <h1>{profile.data.name}</h1>
           {profile.data.username && <p className="eyebrow">@{profile.data.username}</p>}
+          <ProfileBadges badges={profile.data.badges} />
           {profile.data.bio && <p className="intro-copy">{profile.data.bio}</p>}
           {edit}
         </header>

@@ -132,3 +132,9 @@ Route::prefix('v1/archive/studio')->middleware(['web', 'auth:sanctum', EnsureLib
     Route::delete('/scrobbles', [ArchiveStudioController::class, 'clearScrobbles'])->middleware('throttle:library-write');
     Route::get('/yearbook', [ArchiveStudioController::class, 'yearbook']);
 });
+
+Route::prefix('v1/admin')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class, \App\Http\Middleware\EnsureBackofficeAdmin::class])->group(function () {
+    Route::get('/users', [\App\Http\Controllers\BackofficeController::class, 'index'])->middleware('throttle:60,1');
+    Route::put('/users/{id}/inner-sleeve', [\App\Http\Controllers\BackofficeController::class, 'setInnerSleeve'])
+        ->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+});

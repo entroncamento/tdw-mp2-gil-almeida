@@ -38,6 +38,7 @@ class LinerNotesController extends Controller
             'name' => $user->name,
             'avatar_preset' => $user->avatar_preset,
             'username' => $user->username,
+            'can_manage_users' => $user->canAccessBackoffice(),
             'badges' => \Illuminate\Support\Facades\DB::table('profile_badges')->where('user_id', $user->id)
                 ->orderBy('id')->get(['badge', 'serial']),
             'tagline' => $profile->first()?->tagline,

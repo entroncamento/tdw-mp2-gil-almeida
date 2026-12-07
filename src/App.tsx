@@ -8,6 +8,7 @@ import { AboutPage } from "./pages/AboutPage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PublicAlbumListsProfile } from "./features/profile/PublicAlbumListsProfile";
+import { BackofficePage } from "./features/profile/BackofficePage";
 import { ProfilePage } from "./features/profile/ProfilePage";
 import { ArtistPage } from "./pages/ArtistPage";
 import { ArtistListeningPage } from "./pages/ArtistListeningPage";
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="friends" element={<RequireAuth><FriendsPage /></RequireAuth>} />
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
+            <Route path="admin" element={<RequireAuth><BackofficePage /></RequireAuth>} />
             <Route path="account" element={<AccountPage />} />
             <Route path="profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           </>}

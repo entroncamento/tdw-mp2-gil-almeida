@@ -33,6 +33,28 @@ class SocialLibraryTest extends TestCase
         return $this;
     }
 
+    public function test_backoffice_requires_the_configured_account_for_reads_and_writes(): void
+    {
+        $url = '/api/v1/admin/users';
+        $admin = User::factory()->create();
+        $other = User::factory()->create(['username' => 'sleeve_test']);
+        $award = ['user_id' => $other->id, 'badge' => 'inner_sleeve'];
+        $action = $url.'/'.$other->id.'/inner-sleeve';
+        config(['backoffice.user_id' => $admin->id]);
+
+        $this->getJson($url)->assertUnauthorized();
+        $this->asAccount($other)->getJson($url)->assertForbidden();
+        $this->putJson($action, ['enabled' => true])->assertForbidden();
+        $this->assertDatabaseMissing('profile_badges', $award);
+
+        $this->asAccount($admin)->getJson($url.'?q=sleeve_test')->assertOk()
+            ->assertJsonPath('data.0.id', $other->id)->assertJsonMissingPath('data.0.email');
+        $this->putJson($action, ['enabled' => true])->assertNoContent();
+        $this->assertDatabaseHas('profile_badges', $award);
+        $this->putJson($action, ['enabled' => false])->assertNoContent();
+        $this->assertDatabaseMissing('profile_badges', $award);
+    }
+
     private function connect(User $sender, User $recipient): int
     {
         $code = $this->asAccount($recipient)->putJson(self::API.'/code')->assertOk()->json('data.code');

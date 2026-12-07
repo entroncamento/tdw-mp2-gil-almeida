@@ -16,8 +16,8 @@ import { ProfileBadges, type ProfileBadge } from "./ProfileBadges";
 import "./profile.css";
 
 const slots = ["on_repeat", "changed_my_taste", "hidden_gem", "fourth_favourite"];
-type Profile = { badges?: ProfileBadge[]; name: string; username: string | null; avatar: AvatarPreset | null; tagline: string | null; featured: Album[]; rotation: Album[] };
-type ProfileResponse = { data: { name: string; badges?: ProfileBadge[]; username?: string | null; avatar_preset?: unknown; tagline: string | null; picks: { role: string; album: unknown }[]; rotation: unknown[] } };
+type Profile = { canManageUsers: boolean; badges?: ProfileBadge[]; name: string; username: string | null; avatar: AvatarPreset | null; tagline: string | null; featured: Album[]; rotation: Album[] };
+type ProfileResponse = { data: { can_manage_users?: boolean; name: string; badges?: ProfileBadge[]; username?: string | null; avatar_preset?: unknown; tagline: string | null; picks: { role: string; album: unknown }[]; rotation: unknown[] } };
 const endpoint = "/api/v1/library/liner-notes";
 const profileKey = (user: number) => ["library", user, "liner-notes"] as const;
 
@@ -25,6 +25,7 @@ function decodeProfile(response: unknown): Profile {
   const { data } = response as ProfileResponse;
   return {
     name: data.name,
+    canManageUsers: data.can_manage_users === true,
     badges: data.badges,
     username: data.username ?? null,
     avatar: avatarPreset(data.avatar_preset),
@@ -207,6 +208,7 @@ function ProfileForUser({ user }: { user: number }) {
           {current.tagline && <p className="music-profile-bio">{current.tagline}</p>}
           <button ref={editButton} className="auth-secondary" type="button" disabled={editing} onClick={event => edit(event.currentTarget)}>Edit profile</button>
           <nav className="music-profile-links" aria-label="Profile shortcuts">
+            {current.canManageUsers && <Link to="/admin">Backoffice</Link>}
             <Link to="/library?view=collection">Collection</Link>
             <Link to="/archive?view=dna">Music DNA</Link>
             <Link to="/archive?view=yearbook">Yearbook</Link>

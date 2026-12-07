@@ -50,4 +50,8 @@ class User extends Authenticatable
     {
         return $this->hasMany(CollectionItem::class);
     }
+    public function canAccessBackoffice(): bool
+    {
+        return $this->exists && (string) $this->getKey() === (string) config('backoffice.user_id');
+    }
 }

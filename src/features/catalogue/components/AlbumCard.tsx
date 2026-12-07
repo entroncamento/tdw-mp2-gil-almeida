@@ -19,7 +19,10 @@ export function AlbumCard({ album, returnTo, rating, editorialSource, listeningS
   const [quick, setQuick] = useState(false);
   const coverRef = useRef<HTMLAnchorElement>(null);
   const origin = returnTo ?? catalogueReturnPath(search);
-  const detailPath = `/albums/${album.id}`;
+  const discovery = String(album.id).startsWith("dz-");
+  const detailPath = discovery
+    ? `/discover/album?${new URLSearchParams({ title: album.title, artist: album.artist })}`
+    : `/albums/${album.id}`;
   const detailState = { returnTo: origin, previewAlbum: album };
   return (
     <article className="album-card">
@@ -28,7 +31,7 @@ export function AlbumCard({ album, returnTo, rating, editorialSource, listeningS
         className="artwork-link" ref={coverRef}
         data-record-cover={String(album.id)} data-record-side="grid"
         onClick={event => {
-          if (!isPlainNavigation(event)) return;
+          if (discovery || !isPlainNavigation(event)) return;
           flyRecord(event.currentTarget, String(album.id), detailPath, 'detail');
           event.preventDefault();
           navigate(detailPath, { state: detailState });
@@ -40,7 +43,7 @@ export function AlbumCard({ album, returnTo, rating, editorialSource, listeningS
       <div className="album-info">
         <h2>
           <Link to={detailPath} state={detailState} onClick={event => {
-            if (isPlainNavigation(event)) flyRecord(coverRef.current, String(album.id), detailPath, 'detail');
+            if (!discovery && isPlainNavigation(event)) flyRecord(coverRef.current, String(album.id), detailPath, 'detail');
           }}>
             {album.title}
           </Link>

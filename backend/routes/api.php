@@ -21,6 +21,8 @@ Route::get('v1/users/{username}/profile', [\App\Http\Controllers\ProfileAlbumLis
 
 Route::prefix('v1/catalogue')->group(function () {
     Route::get('/search', [CatalogueController::class, 'search']);
+    Route::get('/discovery/search', [\App\Http\Controllers\DiscoveryController::class, 'search'])->middleware('throttle:60,1');
+    Route::get('/discovery/match', [\App\Http\Controllers\DiscoveryController::class, 'match'])->middleware('throttle:30,1');
     Route::get('/local-search', LocalCatalogueController::class);
     Route::get('/community-albums', CommunityAlbumsController::class);
     Route::get('/artists/{mbid}', [CatalogueController::class, 'artist'])->whereUuid('mbid')->middleware('throttle:catalogue-detail');

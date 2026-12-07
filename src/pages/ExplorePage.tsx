@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { discoverySearch } from "../features/catalogue/services/discoverySearch";
 import { Link, useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { useAlbumSearch, useCommunityAlbums } from "../features/catalogue/hooks/useCatalogueQueries";
 import { MAX_CATALOGUE_PAGES, MUSICBRAINZ_PAGE_SIZE, localCatalogueAvailable } from "../features/catalogue/services/musicbrainz";
@@ -39,14 +41,27 @@ export function ExplorePage() {
   const community = useCommunityAlbums(page, scope, sort, browseRanking);
   const checkingCommunity = browseRanking && community.isPending;
   const ranked = browseRanking && community.data?.available === true;
-  const catalogue = useAlbumSearch(normalized, page, !curated && !checkingCommunity && !ranked, scope, source, sort);
-  const result = ranked ? community : catalogue;
+  const metadataSearch = canSearchLocal && source === "online" && Boolean(normalized);
+  const discovery = useQuery({
+    queryKey: ["discovery-albums", normalized, sort],
+    queryFn: ({ signal }) => discoverySearch(normalized, sort, signal),
+    enabled: metadataSearch,
+    retry: false,
+    staleTime: 300_000,
+    select: rows => {
+      const eligible = scope === "main" ? rows.filter(row => row.kind === "album") : rows;
+      const start = (page - 1) * MUSICBRAINZ_PAGE_SIZE;
+      return { items: eligible.slice(start, start + MUSICBRAINZ_PAGE_SIZE), total: eligible.length, stale: false };
+    },
+  });
+  const catalogue = useAlbumSearch(normalized, page, !metadataSearch && !curated && !checkingCommunity && !ranked, scope, source, sort);
+  const result = ranked ? community : metadataSearch ? discovery : catalogue;
   const ratings = ranked ? community.data?.ratings : undefined;
   const total = curated?.total ?? result.data?.total ?? 0;
   const pageCount = Math.min(MAX_CATALOGUE_PAGES, Math.ceil(total / MUSICBRAINZ_PAGE_SIZE));
   const items = checkingCommunity ? [] : result.data?.items ?? [];
-  const visibleAlbums = curated?.items ?? (ranked || source === "local" ? items : selectAlbums(items, "", sort));
-  const lead = density !== "compact" ? visibleAlbums[0] : undefined;
+  const visibleAlbums = curated?.items ?? (ranked || metadataSearch || source === "local" ? items : selectAlbums(items, "", sort));
+  const lead = !metadataSearch && density !== "compact" ? visibleAlbums[0] : undefined;
   const first = visibleAlbums.length ? ((curated?.page ?? page) - 1) * MUSICBRAINZ_PAGE_SIZE + 1 : 0;
   const last = first ? first + visibleAlbums.length - 1 : 0;
   const loading = !curated && (checkingCommunity || result.isPending);
@@ -139,7 +154,7 @@ export function ExplorePage() {
                 }}
               >
                 {exploreSortOptions.map(({ value, label }) => (
-                  <option key={value} value={value}>{value === "recent" ? (curated ? "Editorial order" : ranked ? "Community rating" : source === "local" ? "Relevance" : label) : (!curated && !ranked && source === "online" ? `${label} (this page)` : label)}</option>
+                  <option key={value} value={value}>{value === "recent" ? (curated ? "Editorial order" : ranked ? "Community rating" : metadataSearch || source === "local" ? "Relevance" : label) : (!metadataSearch && !curated && !ranked && source === "online" ? `${label} (this page)` : label)}</option>
                 ))}
               </select>
             </label>
@@ -158,8 +173,8 @@ export function ExplorePage() {
         {canSearchLocal && <div className="local-catalogue-switch" role="group" aria-label="Catalogue source">
           <button type="button" aria-pressed={mode === "discovery"} onClick={() => setCatalogueSource("discovery")}>Discovery</button>
           <button type="button" aria-pressed={mode === "local"} onClick={() => setCatalogueSource("local")}>Local only</button>
-          <button type="button" aria-pressed={mode === "online"} onClick={() => setCatalogueSource("online")}>MusicBrainz</button>
-          {mode === "discovery" ? <span>Editorial selection when browsing. MusicBrainz when searching.</span> : mode === "local" && <span>Imported records only · Release details may be incomplete.</span>}
+          <button type="button" aria-pressed={mode === "online"} onClick={() => setCatalogueSource("online")}>Online catalogue</button>
+          {mode === "discovery" ? <span>Editorial selection when browsing. Album metadata from Deezer when searching.</span> : mode === "local" && <span>Imported records only · Release details may be incomplete.</span>}
         </div>}
       </details>
 
@@ -172,7 +187,7 @@ export function ExplorePage() {
               <span>{total.toLocaleString("en-GB")} {total === 1 ? "album" : "albums"}</span>
               {total > MAX_CATALOGUE_PAGES * MUSICBRAINZ_PAGE_SIZE && <span> · First 10,000 browsable</span>}
               {normalized && <span className="index-query-label"> · “{normalized}”</span>}
-              <small className="community-source">{curated ? <>SPINE editorial selection · MusicBrainz catalogue · <a href={registrySource}>National Recording Registry</a></> : ranked ? <>ListenBrainz listens · MusicBrainz ratings{community.data?.partial && " · Partial ranking, updating"}</> : source === "local" ? "Local catalogue" : "MusicBrainz catalogue"}</small>
+              <small className="community-source">{curated ? <>SPINE editorial selection · MusicBrainz catalogue · <a href={registrySource}>National Recording Registry</a></> : ranked ? <>ListenBrainz listens · MusicBrainz ratings{community.data?.partial && " · Partial ranking, updating"}</> : source === "local" ? "Local catalogue" : metadataSearch ? "Deezer · Matches from the first 100 results" : "MusicBrainz catalogue"}</small>
             </>}
           </p>
           <div className="catalogue-controls">
@@ -184,7 +199,7 @@ export function ExplorePage() {
         </div>
         {!curated && result.isError && hasPage && <CatalogueRequestError error={result.error} updatedAt={result.errorUpdatedAt} fetching={result.isFetching} onRetry={() => void result.refetch()} compact />}
         {!curated && !ranked && canSearchLocal && source === "online" && (result.isError || result.data?.stale) && <div className="local-catalogue-notice" role="status">
-          <span>You can browse previously imported albums without contacting MusicBrainz.</span>
+          <span>You can browse previously imported albums in the local catalogue.</span>
           <button type="button" onClick={() => setCatalogueSource("local")}>Search local catalogue →</button>
         </div>}
         {!curated && !result.isError && result.data?.stale && <p className="index-cache-notice" role="status">Showing a saved catalogue page. The provider could not refresh it; results may be out of date.</p>}
@@ -197,7 +212,7 @@ export function ExplorePage() {
             ))}
           </div>
         ) : lead ? null : (
-          source === "local" ? <section className="content-state local-catalogue-empty"><h2>No matching imported albums</h2><p>The local index is only a subset of MusicBrainz.</p><button type="button" onClick={() => setCatalogueSource("online")}>Search MusicBrainz</button></section> : <EmptySearchResults query={query} onClear={() => setQuery("")} />
+          source === "local" ? <section className="content-state local-catalogue-empty"><h2>No matching imported albums</h2><p>The local index is only a subset of MusicBrainz.</p><button type="button" onClick={() => setCatalogueSource("online")}>Search online</button></section> : <EmptySearchResults query={query} onClear={() => setQuery("")} />
         )}
         {!loading && hasPage && <Pagination currentPage={page} pageCount={pageCount} pageHref={pageHref} pageState={next => next === page ? undefined : { explorePage: next }} />}
       </section>

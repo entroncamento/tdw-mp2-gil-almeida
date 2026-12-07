@@ -32,6 +32,9 @@ function RemoteArtwork({ album, src, fallback, priority }: { album: Album; src: 
 }
 
 export function AlbumArtwork({ album, size = 250, priority = false, editionId }: AlbumArtworkProps) {
+  if (album.discoveryCover) {
+    return <RemoteArtwork album={album} src={album.discoveryCover} fallback={null} priority={priority} />;
+  }
   const group = getCoverArtUrl(album.id, size);
   const src = editionId && isMusicBrainzId(editionId) ? `https://coverartarchive.org/release/${editionId}/front-${size}` : group;
   if (src) {

@@ -18,6 +18,7 @@ export type Album = {
   artist: string;
   year: number | null;
   catalogue: string;
+  discoveryCover?: string | null;
   artwork?: ArtworkVariant;
 };
 

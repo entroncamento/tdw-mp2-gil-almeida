@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
+import { DiscoveryMatchPage } from "./pages/DiscoveryMatchPage";
 import { AlbumDetailRoute } from "./pages/AlbumDetailRoute";
 import { ArchivePage } from "./features/archive/ArchivePage";
 import { FriendsPage } from "./features/library/FriendsPage";
@@ -23,6 +24,7 @@ export default function App() {
       <ScrobbleImportProvider>
       <Routes>
         <Route element={<AppLayout />}>
+          <Route path="discover/album" element={<DiscoveryMatchPage />} />
           <Route index element={<ExplorePage />} />
           <Route path="albums/:albumId" element={<AlbumDetailRoute />} />
           <Route path="artists/:mbid" element={<ArtistPage />} />

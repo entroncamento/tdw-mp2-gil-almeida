@@ -33,7 +33,7 @@ export default function App() {
             <Route path="friends" element={<RequireAuth><FriendsPage /></RequireAuth>} />
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
-            <Route path="admin" element={<RequireAuth><BackofficePage /></RequireAuth>} />
+            <Route path="admin/*" element={<RequireAuth><BackofficePage /></RequireAuth>} />
             <Route path="account" element={<AccountPage />} />
             <Route path="profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           </>}

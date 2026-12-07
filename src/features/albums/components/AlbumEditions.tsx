@@ -32,9 +32,10 @@ function EditionTracks({ id }: { id: string }) {
   </>;
 }
 
-export function AlbumEditions({ groupId, albumTitle, albumYear, onEditionChange, onManualEditionChange, initialEdition, chooseEdition = false }: {
+export function AlbumEditions({ groupId, albumTitle, albumYear, onEditionChange, onManualEditionChange, initialEdition, requireMatchingEdition = false, chooseEdition = false }: {
   groupId: string; albumTitle: string; albumYear: number | null;
   initialEdition?: string;
+  requireMatchingEdition?: boolean;
   chooseEdition?: boolean;
   onEditionChange: (edition: ReleaseSummary | null) => void;
   onManualEditionChange: (edition: ReleaseSummary) => void;
@@ -50,7 +51,8 @@ export function AlbumEditions({ groupId, albumTitle, albumYear, onEditionChange,
   const owned = useReleaseDetails(initialEdition ?? "", useOwnedEdition);
   const items = result.data?.items ?? [];
   const suggested = preferredEdition(items, albumTitle, albumYear);
-  const selected = (useOwnedEdition ? owned.data : undefined) ?? resolveEdition(items, selectedId, albumTitle, albumYear);
+  const matchingEdition = owned.data && (!requireMatchingEdition || owned.data.albumId === groupId) ? owned.data : undefined;
+  const selected = (useOwnedEdition ? matchingEdition : undefined) ?? resolveEdition(items, selectedId, albumTitle, albumYear);
   useEffect(() => { onEditionChange(selected ?? null); }, [selected, onEditionChange]);
   function selectEdition(item: ReleaseSummary) {
     setUseOwnedEdition(false);
@@ -63,19 +65,19 @@ export function AlbumEditions({ groupId, albumTitle, albumYear, onEditionChange,
 
   return <section className="tracklist-section" aria-labelledby="edition-heading">
     <div className="detail-section-heading"><h2 id="edition-heading">Editions</h2>{result.data && <span>{result.data.total.toLocaleString("en-GB")} editions</span>}</div>
-    {useOwnedEdition && owned.isError && <p role="status">Could not load the owned edition. Showing an available edition instead.</p>}
-    {result.isPending || (useOwnedEdition && owned.isPending) ? <p className="tracklist-unavailable" role="status">Loading editions…</p> : result.isError ? (
+    {useOwnedEdition && (owned.isError || (owned.isSuccess && !matchingEdition)) && <p role="status">Could not load the owned edition. Showing an available edition instead.</p>}
+    {(!selected && result.isPending) || (useOwnedEdition && owned.isPending) ? <p className="tracklist-unavailable" role="status">Loading editions…</p> : result.isError && !selected ? (
       <CatalogueRequestError title="Editions unavailable" error={result.error} updatedAt={result.errorUpdatedAt} fetching={result.isFetching} onRetry={() => void result.refetch()} />
     ) : <>
       {selected ? <>
-        <button type="button" className="edition-choice" onClick={() => setPicking(true)} aria-label="Choose a different edition">
+        <button type="button" className="edition-choice" disabled={!items.length} onClick={() => setPicking(true)} aria-label="Choose a different edition">
           <span className="edition-choice-format" aria-hidden="true">{selected.formats.join(" / ") || "?"}</span>
           <span className="edition-choice-info"><strong>{selected.title}</strong><span>{[selected.date,selected.country,selected.status].filter(Boolean).join(" · ") || "Edition details unavailable"}</span>{selected.disambiguation && <span>{selected.disambiguation}</span>}</span>
           <span className="edition-choice-tail">{selected.id===suggested?.id && <small>Suggested</small>}<span>Change ↗</span></span>
         </button>
         {picking && <ActionDialog title="Choose an edition" onClose={() => setPicking(false)}><p className="auth-note">Select an edition to use for the tracklist and collection.</p><div className="edition-choice-list">{items.map(item => <button type="button" key={item.id} className="edition-choice" aria-pressed={item.id===selected.id} onClick={() => selectEdition(item)}><span className="edition-choice-format" aria-hidden="true">{item.formats.join(" / ") || "?"}</span><span className="edition-choice-info"><strong>{item.title}</strong><span>{[item.date,item.country,item.status,item.disambiguation].filter(Boolean).join(" · ")}</span></span><span className="edition-choice-tail">{item.id===suggested?.id && <small>Suggested</small>}{item.id===selected.id && <span>Selected ✓</span>}</span></button>)}</div></ActionDialog>}
       </> : <p className="tracklist-unavailable">No editions found on this page.</p>}
-      {(offset > 0 || result.data.nextOffset !== null) && <div className="edition-pagination">
+      {result.data && (offset > 0 || result.data.nextOffset !== null) && <div className="edition-pagination">
         <button type="button" disabled={offset === 0} onClick={previousPage}>Previous</button>
         <span>{items.length ? `${offset + 1}–${offset + items.length}` : "0"} of {result.data.total.toLocaleString("en-GB")}</span>
         <button type="button" disabled={result.data.nextOffset === null} onClick={() => { if (result.data.nextOffset !== null) nextPage(result.data.nextOffset); }}>Next</button>

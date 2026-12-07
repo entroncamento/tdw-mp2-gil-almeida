@@ -86,6 +86,13 @@ class AuthController extends Controller
 
         $request->session()->regenerate(true);
 
+        if (Auth::guard('web')->user()->suspended_at !== null) {
+            $this->logout($request);
+
+            return response()->json(['message' => 'This account is suspended.'], 403)
+                ->header('Cache-Control', 'private, no-store');
+        }
+
         return $this->profile(Auth::guard('web')->user());
     }
 

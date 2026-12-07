@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { json, libraryAlbum, LibraryError, request } from "../library/libraryApi";
 import { SocialComments } from "../library/SocialComments";
@@ -12,7 +12,8 @@ import "./profile.css";
 export function PublicAlbumListsProfile() {
   const { userId = "", username } = useParams();
   const auth = useAuth();
-  const ownsProfile = username !== undefined && auth.status === "authenticated"
+  const [params] = useSearchParams();
+  const ownsProfile = !params.has('preview') && username !== undefined && auth.status === "authenticated"
     && auth.user?.username?.toLowerCase() === username.toLowerCase();
   const edit = ownsProfile && <Link className="auth-secondary" to="/profile?edit=1">Edit profile</Link>;
   const valid = username === undefined ? /^[1-9][0-9]{0,17}$/.test(userId) : /^[A-Za-z0-9_]{3,30}$/.test(username);

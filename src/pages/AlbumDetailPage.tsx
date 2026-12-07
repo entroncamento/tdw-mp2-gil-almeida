@@ -31,8 +31,9 @@ export function AlbumDetailPage({
   returnTo: AlbumReturnPath;
   remoteDetails?: AlbumDetails;
 }) {
-  const { state } = useLocation();
-  const initialEdition = isLibraryReturnPath(returnTo) && typeof state?.collectionEdition === "string" && isMusicBrainzId(state.collectionEdition) ? state.collectionEdition : undefined;
+  const { state, search } = useLocation();
+  const requestedEdition = new URLSearchParams(search).get('edition');
+  const initialEdition = requestedEdition && isMusicBrainzId(requestedEdition) ? requestedEdition : isLibraryReturnPath(returnTo) && typeof state?.collectionEdition === "string" && isMusicBrainzId(state.collectionEdition) ? state.collectionEdition : undefined;
   const artworkRef = useRef<HTMLDivElement>(null);
   const [edition, setEdition] = useState<ReleaseSummary | null>(null);
   const [manualEdition, setManualEdition] = useState<ReleaseSummary | null>(null);
@@ -50,7 +51,7 @@ export function AlbumDetailPage({
     staleTime: 30 * 60 * 1000,
     retry: false,
   });
-  const viewerEdition = resolvePhysicalEdition(manualEdition, physicalEdition.data ?? null, edition);
+  const viewerEdition = resolvePhysicalEdition(manualEdition ?? (requestedEdition === edition?.id ? edition : null), physicalEdition.data ?? null, edition);
   const [queued, setQueued] = useState(false);
 
   function choosePhysicalEdition(selected: ReleaseSummary) {
@@ -118,7 +119,7 @@ export function AlbumDetailPage({
               <WishlistButton mbid={String(album.id)} />
               <AlbumActivity mbid={String(album.id)} />
             </section> : remoteDetails && <p className="intro-copy">Personal actions require the connected account service.</p>}
-            {remoteDetails ? <AlbumEditions initialEdition={initialEdition} chooseEdition={state?.chooseEdition === true} groupId={groupId} albumTitle={album.title} albumYear={album.year} onEditionChange={setEdition} onManualEditionChange={choosePhysicalEdition} /> : <Tracklist details={details} />}
+            {remoteDetails ? <AlbumEditions initialEdition={initialEdition} requireMatchingEdition={requestedEdition === initialEdition} chooseEdition={state?.chooseEdition === true} groupId={groupId} albumTitle={album.title} albumYear={album.year} onEditionChange={setEdition} onManualEditionChange={choosePhysicalEdition} /> : <Tracklist details={details} />}
             {remoteDetails && authEnabled && edition && <p><Link className="auth-secondary" to={`/archive?${new URLSearchParams({ view: "collection", edition: edition.id })}#edition-wishlist`}>Open selected edition in wishlist →</Link></p>}
           </div>
         </article>

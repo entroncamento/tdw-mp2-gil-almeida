@@ -281,7 +281,7 @@ export function adaptCatalogueRelease(value: unknown): ReleaseDetail {
   if (!Array.isArray(row.media) || !Array.isArray(row.labels)) {
     throw new CatalogueError("Invalid catalogue edition metadata");
   }
-  return adaptReleaseDetail({
+  const edition = adaptReleaseDetail({
     id: row.mbid, title: row.title, date: row.release_date,
     country: row.country, status: row.status, disambiguation: row.disambiguation,
     media: row.media.map((item: unknown) => {
@@ -298,6 +298,8 @@ export function adaptCatalogueRelease(value: unknown): ReleaseDetail {
       return { label: entry.label, "catalog-number": entry.catalogue_number };
     }),
   });
+  const album = row.album && typeof row.album === 'object' ? text(object(row.album).mbid) : '';
+  return isMusicBrainzId(album) ? { ...edition, albumId: album } : edition;
 }
 
 function nextReleaseOffset(offset: number, count: number, total: number): number | null {

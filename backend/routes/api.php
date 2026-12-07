@@ -134,7 +134,19 @@ Route::prefix('v1/archive/studio')->middleware(['web', 'auth:sanctum', EnsureLib
 });
 
 Route::prefix('v1/admin')->middleware(['web', 'auth:sanctum', EnsureLibraryAccount::class, \App\Http\Middleware\EnsureBackofficeAdmin::class])->group(function () {
+    Route::get('/overview', [\App\Http\Controllers\BackofficeController::class, 'overview'])->middleware('throttle:60,1');
     Route::get('/users', [\App\Http\Controllers\BackofficeController::class, 'index'])->middleware('throttle:60,1');
+    Route::get('/users/{id}', [\App\Http\Controllers\BackofficeController::class, 'user'])->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:60,1');
+    Route::put('/users/{id}/profile', [\App\Http\Controllers\BackofficeController::class, 'profile'])->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::put('/users/{id}/suspension', [\App\Http\Controllers\BackofficeController::class, 'suspension'])->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/catalogue', [\App\Http\Controllers\BackofficeController::class, 'catalogue'])->middleware('throttle:60,1');
+    Route::get('/catalogue/{kind}/{mbid}', [\App\Http\Controllers\BackofficeController::class, 'catalogueItem'])->whereIn('kind', ['artists', 'albums', 'editions'])->whereUuid('mbid')->middleware('throttle:60,1');
+    Route::post('/catalogue/{kind}/{mbid}/refresh', [\App\Http\Controllers\BackofficeController::class, 'refreshCatalogue'])->whereIn('kind', ['artists', 'albums', 'editions'])->whereUuid('mbid')->middleware('throttle:library-write');
+    Route::get('/moderation', [\App\Http\Controllers\BackofficeController::class, 'moderation'])->middleware('throttle:60,1');
+    Route::delete('/moderation/{id}', [\App\Http\Controllers\BackofficeController::class, 'removeComment'])->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
+    Route::get('/operations', [\App\Http\Controllers\BackofficeController::class, 'operations'])->middleware('throttle:60,1');
+    Route::post('/operations/probe', [\App\Http\Controllers\BackofficeController::class, 'verifyWorker'])->middleware('throttle:library-write');
+    Route::get('/activity', [\App\Http\Controllers\BackofficeController::class, 'activity'])->middleware('throttle:60,1');
     Route::put('/users/{id}/inner-sleeve', [\App\Http\Controllers\BackofficeController::class, 'setInnerSleeve'])
         ->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:library-write');
 });

@@ -55,6 +55,7 @@ export type ReleaseMedium = {
 };
 
 export type ReleaseDetail = ReleaseSummary & {
+  albumId?: string;
   media: ReleaseMedium[];
   labels: string[];
   catalogueNumbers: string[];

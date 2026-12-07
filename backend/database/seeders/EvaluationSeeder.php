@@ -19,9 +19,9 @@ use RuntimeException;
 final class EvaluationSeeder extends Seeder
 {
     private const ACCOUNTS = [
-        'main' => ['SPINE Demo · Alex', 'vinyl'],
-        'friend' => ['SPINE Demo · Jo', 'cassette'],
-        'guest' => ['SPINE Demo · Sam', 'headphones'],
+        'main' => ['SPINE Demo · Benito', 'vinyl'],
+        'friend' => ['SPINE Demo · André', 'cassette'],
+        'guest' => ['SPINE Demo · Tiago', 'headphones'],
     ];
 
     public function run(): void

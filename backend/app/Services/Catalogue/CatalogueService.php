@@ -25,7 +25,7 @@ class CatalogueService
         private readonly ReleaseImporter $releaseImporter,
     ) {}
 
-    public function album(string $mbid, bool $refreshMetadata = false, ?Closure $reserveImport = null): Album
+    public function album(string $mbid, bool $refreshMetadata = false, ?Closure $reserveImport = null, bool $forceRefresh = false): Album
     {
         $mbid = $this->normalizeMbid($mbid);
 
@@ -38,10 +38,11 @@ class CatalogueService
             $mbid,
             $refreshMetadata ? 'genres_synced_at' : null,
             $reserveImport,
+            $forceRefresh,
         );
     }
 
-    public function release(string $mbid, bool $refreshMetadata = false, ?Closure $reserveImport = null): Release
+    public function release(string $mbid, bool $refreshMetadata = false, ?Closure $reserveImport = null, bool $forceRefresh = false): Release
     {
         $mbid = $this->normalizeMbid($mbid);
 
@@ -54,6 +55,7 @@ class CatalogueService
             $mbid,
             $refreshMetadata ? 'labels_synced_at' : null,
             $reserveImport,
+            $forceRefresh,
         );
     }
 
@@ -76,12 +78,13 @@ class CatalogueService
         string $mbid,
         ?string $metadataTimestamp,
         ?Closure $reserveImport,
+        bool $forceRefresh,
     ): Album|Release {
         $ttl = max(1, (int) config('catalogue.ttl_seconds', 86400));
 
         $local = $lookup();
 
-        if ($this->isFresh($local, $ttl, $metadataTimestamp)) {
+        if (! $forceRefresh && $this->isFresh($local, $ttl, $metadataTimestamp)) {
             return $local->load($relations);
         }
 
@@ -90,10 +93,13 @@ class CatalogueService
         );
 
         if (! $lock->get()) {
+            if ($forceRefresh) {
+                throw new MusicBrainzBusyException('Catalogue refresh is in progress.');
+            }
             // Another worker may already have published a newer version.
             $local = $lookup();
 
-            if ($this->isFresh($local, $ttl, $metadataTimestamp)) {
+            if (! $forceRefresh && $this->isFresh($local, $ttl, $metadataTimestamp)) {
                 return $local->load($relations);
             }
 
@@ -105,7 +111,7 @@ class CatalogueService
             // Double-check after acquiring the lock: never use the initial snapshot.
             $local = $lookup();
 
-            if ($this->isFresh($local, $ttl, $metadataTimestamp)) {
+            if (! $forceRefresh && $this->isFresh($local, $ttl, $metadataTimestamp)) {
                 return $local->load($relations);
             }
 
@@ -118,6 +124,9 @@ class CatalogueService
             try {
                 $payload = $fetch();
             } catch (ConnectionException|RequestException $exception) {
+                if ($forceRefresh) {
+                    throw $exception;
+                }
                 return $this->fallback($local, $relations, $entity, $mbid, $exception);
             }
 

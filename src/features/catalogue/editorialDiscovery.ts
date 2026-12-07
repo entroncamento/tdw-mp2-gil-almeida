@@ -49,6 +49,23 @@ const albums: Album[] = [
   ...remainingPicks.slice(registryAlbums.length * picksBetweenRegistryAlbums),
 ].map(([id, title, artist, year]) => ({ id, title, artist, year, catalogue: "" }));
 
+// Verified release groups can be opened even during a provider cooldown.
+const knownGroups = [...albums, {
+  id: "406e4a2d-d632-40bc-8119-78f895a3f3c1", title: "dont smile at me", artist: "Billie Eilish", year: 2017, catalogue: "",
+}];
+
+function matchText(value: string) {
+  return value.toLowerCase().replace(/['’‘ʼ]/g, "").trim().replace(/\s+/g, " ");
+}
+
+export function knownMatches(title: string, artist: string) {
+  return knownGroups.filter(album => matchText(album.title) === matchText(title) && matchText(album.artist) === matchText(artist));
+}
+
+export function knownPreview(id: string) {
+  return knownGroups.find(album => album.id === id);
+}
+
 export function editorialDiscoveryPage(page: number, scope: AlbumScope, sort: ExploreSort) {
   const eligible = scope === "all" ? albums : albums.filter(album => !registryById.get(String(album.id))?.live);
   return paginateAlbums(selectAlbums(eligible, "", sort), page);
